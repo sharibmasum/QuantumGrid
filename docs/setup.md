@@ -5,8 +5,8 @@
 2. Clone the repo and move into it:
 
 ```bash
-git clone https://github.com/<org-or-username>/quantum-grid.git
-cd quantum-grid
+git clone https://github.com/sharibmasum/QuantumGrid
+cd QuantumGrid
 ```
 
 3. Create and activate a virtual environment:
