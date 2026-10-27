@@ -6,8 +6,103 @@ Qiskit simulator, and returns the lowest-cost split seen.
 Before trusting any QAOA number: the cost operator must agree with
 baselines.cost.cost() on every split of the 14-bus grid (16,384 of them).
 """
+from typing import Dict, List, Tuple
+import numpy as np
+import networkx as nx
+from scipy.optimize import minimize
+from qiskit.circuit.library import QAOAAnsatz
+from qiskit.primitives import StatevectorEstimator, StatevectorSampler
+from qiskit.quantum_info import SparsePauliOp
 
+def build_toy_5node_graph() -> nx.Graph:
+    """Builds the 5-node butterfly/house graph from IBM's QAOA tutorial."""
+    G = nx.Graph()
+    G.add_nodes_from(range(5))
+    edges = [(0, 1), (0, 2), (1, 2), (1, 3), (2, 4), (3, 4)]
+    G.add_edges_from(edges)
+    return G
 
+def build_maxcut_pauli_op(G: nx.Graph) -> SparsePauliOp:
+  """Constructs the cost Hamiltonian H_C for MaxCut as a SparsePauliOp."""
+  n_qubits = G.number_of_nodes()
+  pauli_list: List[Tuple[str, float]] = []
+
+  for u, v in G.edges():
+    chars = ["I"] * n_qubits
+    chars[n_qubits - 1 - u] = "Z"
+    chars[n_qubits - 1 - v] = "Z"
+    pauli_str = "".join(chars)
+    pauli_list.append((pauli_str, 0.5))
+
+  return SparsePauliOp.from_list(pauli_list)
+
+def compute_maxcut_value(x: str, G: nx.Graph) -> int:
+    """Calculates the number of separated edges for a given binary partition bitstring.
+    Bitstring index i corresponds directly to graph node i.
+    """
+    cut_count = 0
+    for u, v in G.edges():
+        if x[u] != x[v]:
+            cut_count += 1
+    return cut_count
+
+def run_qaoa_toy(p: int = 1, shots: int = 1000, seed: int = 42) -> Dict[str, any]:
+    """
+    Executes the hybrid quantum-classical optimization loop on the 5-node graph.
+    """
+    np.random.seed(seed)
+    G = build_toy_5node_graph()
+    H_C = build_maxcut_pauli_op(G)
+
+    # 1. Measurement-free ansatz for StatevectorEstimator
+    ansatz = QAOAAnsatz(cost_operator=H_C, reps=p)
+
+    estimator = StatevectorEstimator(default_precision=1e-6)
+    sampler = StatevectorSampler(default_shots=shots, seed=seed)
+
+    # 2. Objective function evaluated by classical optimizer (COBYLA)
+    def cost_func(params: np.ndarray) -> float:
+        pub = (ansatz, H_C, params)
+        job = estimator.run([pub])
+        energy = job.result()[0].data.evs
+        return float(energy)
+
+    init_params = np.random.uniform(0, np.pi, 2 * p)
+
+    opt_result = minimize(
+        cost_func,
+        init_params,
+        method="COBYLA",
+        options={"maxiter": 100, "disp": False}
+    )
+
+    # 3. Add measurements ONLY to the circuit passed to the Sampler
+    meas_circuit = ansatz.copy()
+    meas_circuit.measure_all()
+
+    pub = (meas_circuit, opt_result.x)
+    job = sampler.run([pub])
+    counts = job.result()[0].data.meas.get_counts()
+
+    best_bitstring = None
+    best_cut = -1
+
+    for raw_bs in counts.keys():
+        node_bs = raw_bs[::-1]  # Reverse endianness to align with node order
+        cut = compute_maxcut_value(node_bs, G)
+        if cut > best_cut:
+            best_cut = cut
+            best_bitstring = node_bs
+
+    return {
+        "optimal_params": opt_result.x.tolist(),
+        "optimal_energy": float(opt_result.fun),
+        "best_bitstring": best_bitstring,
+        "best_cut": best_cut,
+        "counts": counts,
+    }
+
+#For future implementation, this function will run QAOA on the actual grid problem and return the best split found.
 def qaoa_split(problem: dict, depth: int, budget: int, seed: int) -> dict:
     """Run QAOA on a simulator and return a result.
 
