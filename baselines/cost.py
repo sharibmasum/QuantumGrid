@@ -34,9 +34,30 @@ def cost(problem: dict, split: list) -> float:
     return float(cut + balance)
 
 
-def exact_best(problem: dict) -> dict:
-    """Brute-force every split and return the best one and its cost.
 
-    Only feasible up to ~25 buses.
-    """
-    raise NotImplementedError
+def exact_best(problem: dict) -> dict:
+    # Find the number of buses
+    n = problem["n_buses"]
+
+    # Start without a best solution
+    best_split = None
+    best_cost = float("inf")
+
+    # Try every unique two-zone split
+    for bits in product([1, -1], repeat=n - 1):
+        # Keep bus 0 fixed at +1
+        split = [1] + list(bits)
+
+        # Calculate the cost of this split
+        current_cost = cost(problem, split)
+
+        # Save it if it is better than the previous best
+        if current_cost < best_cost:
+            best_cost = current_cost
+            best_split = split
+
+    # Return the best split and its cost
+    return {
+        "split": best_split,
+        "cost": best_cost
+    }
