@@ -102,6 +102,33 @@ def run_qaoa_toy(p: int = 1, shots: int = 1000, seed: int = 42) -> Dict[str, any
         "counts": counts,
     }
 
+def _z_label(n_qubits: int, *qubits: int) -> str:
+    chars = ["I"] * n_qubits
+    for q in qubits:
+        chars[n_qubits - 1 - q] = "Z"
+    return "".join(chars)
+
+def build_grid_cost_operator(problem: dict) -> SparsePauliOp:
+    n = problem["n_buses"]
+    d = problem["bus_loads"]
+    lam = problem["lam"]
+    terms: List[Tuple[str, float]] = []
+
+    for (i, j), w in zip(problem["edges"], problem["line_weights"]):
+        terms.append(("I" * n, w / 2))
+        terms.append((_z_label(n, i, j), -w / 2))
+
+    terms.append(("I" * n, lam * sum(di * di for di in d)))
+    for i in range(n):
+        for j in range(i + 1, n):
+            terms.append((_z_label(n, i, j), 2 * lam * d[i] * d[j]))
+
+    return SparsePauliOp.from_list(terms).simplify()
+
+def build_grid_qaoa_circuit(problem: dict, depth: int = 1) -> QAOAAnsatz:
+    cost_op = build_grid_cost_operator(problem)
+    return QAOAAnsatz(cost_operator=cost_op, reps=depth)
+
 #For future implementation, this function will run QAOA on the actual grid problem and return the best split found.
 def qaoa_split(problem: dict, depth: int, budget: int, seed: int) -> dict:
     """Run QAOA on a simulator and return a result.
