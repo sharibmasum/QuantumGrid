@@ -102,6 +102,17 @@ def run_qaoa_toy(p: int = 1, shots: int = 1000, seed: int = 42) -> Dict[str, any
         "counts": counts,
     }
 
+# TEMPORARY stubs — delete both once the real implementations land via `git merge main`
+def _stub_build_grid_qaoa_circuit(problem, depth=1):
+    G = build_toy_5node_graph()
+    cost_op = build_maxcut_pauli_op(G)
+    circuit = QAOAAnsatz(cost_operator=cost_op, reps=depth)
+    return circuit, cost_op
+
+def _stub_cost(problem, split):
+    return 0.0  # every split looks equally good — fine for exercising the
+                # sampling/selection loop, not for judging actual quality
+
 #For future implementation, this function will run QAOA on the actual grid problem and return the best split found.
 def qaoa_split(problem: dict, depth: int, budget: int, seed: int) -> dict:
     """Run QAOA on a simulator and return a result.
@@ -112,4 +123,54 @@ def qaoa_split(problem: dict, depth: int, budget: int, seed: int) -> dict:
         budget: number of circuit shots.
         seed: random seed, stored in the result for reproducibility.
     """
-    raise NotImplementedError
+    circuit, cost_op = _stub_build_grid_qaoa_circuit(problem, depth)
+
+    estimator = StatevectorEstimator()
+    sampler = StatevectorSampler(default_shots=budget, seed=seed)
+
+    # Objective function for COBYLA
+    def cost_func(params):
+        energy = estimator.run(
+            [(circuit, cost_op, params)]
+        ).result()[0].data.evs
+
+        return float(energy)
+
+    # Generate initial parameters
+    rng = np.random.default_rng(seed)
+    x0 = rng.uniform(0, np.pi, circuit.num_parameters)
+
+    # Optimize parameters
+    result = minimize(
+        cost_func,
+        x0,
+        method="COBYLA",
+        options={"maxiter": 100}
+    )
+
+    # Bind optimized parameters and measure
+    bound = circuit.assign_parameters(result.x)
+    bound.measure_all()
+
+    # Sample bitstrings
+    counts = sampler.run([bound]).result()[0].data.meas.get_counts()
+
+    # Select the lowest-cost split
+    best_split, best_cost = None, float("inf")
+
+    for bitstring in counts:
+        z = [1 if b == "0" else -1 for b in reversed(bitstring)]
+        c = _stub_cost(problem, z)
+
+        if c < best_cost:
+            best_cost = c
+            best_split = z
+
+    return {
+        "split": best_split,
+        "cost": best_cost,
+        "depth": depth,
+        "budget": budget,
+        "seed": seed,
+        "optimal_energy": float(result.fun)
+    }
