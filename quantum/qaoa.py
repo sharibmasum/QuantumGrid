@@ -14,6 +14,8 @@ from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorEstimator, StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
 
+from baselines.cost import cost
+
 def build_toy_5node_graph() -> nx.Graph:
     """Builds the 5-node butterfly/house graph from IBM's QAOA tutorial."""
     G = nx.Graph()
@@ -102,18 +104,33 @@ def run_qaoa_toy(p: int = 1, shots: int = 1000, seed: int = 42) -> Dict[str, any
         "counts": counts,
     }
 
-# TEMPORARY stubs — delete both once the real implementations land via `git merge main`
-def _stub_build_grid_qaoa_circuit(problem, depth=1):
-    G = build_toy_5node_graph()
-    cost_op = build_maxcut_pauli_op(G)
-    circuit = QAOAAnsatz(cost_operator=cost_op, reps=depth)
-    return circuit, cost_op
+def _z_label(n_qubits: int, *qubits: int) -> str:
+    chars = ["I"] * n_qubits
+    for q in qubits:
+        chars[n_qubits - 1 - q] = "Z"
+    return "".join(chars)
 
-def _stub_cost(problem, split):
-    return 0.0  # every split looks equally good — fine for exercising the
-                # sampling/selection loop, not for judging actual quality
+def build_grid_cost_operator(problem: dict) -> SparsePauliOp:
+    n = problem["n_buses"]
+    d = problem["bus_loads"]
+    lam = problem["lam"]
+    terms: List[Tuple[str, float]] = []
 
-#For future implementation, this function will run QAOA on the actual grid problem and return the best split found.
+    for (i, j), w in zip(problem["edges"], problem["line_weights"]):
+        terms.append(("I" * n, w / 2))
+        terms.append((_z_label(n, i, j), -w / 2))
+
+    terms.append(("I" * n, lam * sum(di * di for di in d)))
+    for i in range(n):
+        for j in range(i + 1, n):
+            terms.append((_z_label(n, i, j), 2 * lam * d[i] * d[j]))
+
+    return SparsePauliOp.from_list(terms).simplify()
+
+def build_grid_qaoa_circuit(problem: dict, depth: int = 1) -> QAOAAnsatz:
+    cost_op = build_grid_cost_operator(problem)
+    return QAOAAnsatz(cost_operator=cost_op, reps=depth)
+
 def qaoa_split(problem: dict, depth: int, budget: int, seed: int) -> dict:
     """Run QAOA on a simulator and return a result.
 
@@ -123,7 +140,8 @@ def qaoa_split(problem: dict, depth: int, budget: int, seed: int) -> dict:
         budget: number of circuit shots.
         seed: random seed, stored in the result for reproducibility.
     """
-    circuit, cost_op = _stub_build_grid_qaoa_circuit(problem, depth)
+    circuit = build_grid_qaoa_circuit(problem, depth)
+    cost_op = build_grid_cost_operator(problem)
 
     estimator = StatevectorEstimator()
     sampler = StatevectorSampler(default_shots=budget, seed=seed)
@@ -155,12 +173,13 @@ def qaoa_split(problem: dict, depth: int, budget: int, seed: int) -> dict:
     # Sample bitstrings
     counts = sampler.run([bound]).result()[0].data.meas.get_counts()
 
-    # Select the lowest-cost split
+    # Select the lowest-cost split, scored by baselines.cost.cost — the
+    # one function every split's quality is judged by.
     best_split, best_cost = None, float("inf")
 
     for bitstring in counts:
         z = [1 if b == "0" else -1 for b in reversed(bitstring)]
-        c = _stub_cost(problem, z)
+        c = cost(problem, z)
 
         if c < best_cost:
             best_cost = c
