@@ -14,6 +14,8 @@ from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorEstimator, StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
 
+from baselines.cost import cost
+
 def build_toy_5node_graph() -> nx.Graph:
     """Builds the 5-node butterfly/house graph from IBM's QAOA tutorial."""
     G = nx.Graph()
@@ -129,7 +131,6 @@ def build_grid_qaoa_circuit(problem: dict, depth: int = 1) -> QAOAAnsatz:
     cost_op = build_grid_cost_operator(problem)
     return QAOAAnsatz(cost_operator=cost_op, reps=depth)
 
-#For future implementation, this function will run QAOA on the actual grid problem and return the best split found.
 def qaoa_split(problem: dict, depth: int, budget: int, seed: int) -> dict:
     """Run QAOA on a simulator and return a result.
 
@@ -139,4 +140,56 @@ def qaoa_split(problem: dict, depth: int, budget: int, seed: int) -> dict:
         budget: number of circuit shots.
         seed: random seed, stored in the result for reproducibility.
     """
-    raise NotImplementedError
+    circuit = build_grid_qaoa_circuit(problem, depth)
+    cost_op = build_grid_cost_operator(problem)
+
+    estimator = StatevectorEstimator()
+    sampler = StatevectorSampler(default_shots=budget, seed=seed)
+
+    # Objective function for COBYLA
+    def cost_func(params):
+        energy = estimator.run(
+            [(circuit, cost_op, params)]
+        ).result()[0].data.evs
+
+        return float(energy)
+
+    # Generate initial parameters
+    rng = np.random.default_rng(seed)
+    x0 = rng.uniform(0, np.pi, circuit.num_parameters)
+
+    # Optimize parameters
+    result = minimize(
+        cost_func,
+        x0,
+        method="COBYLA",
+        options={"maxiter": 100}
+    )
+
+    # Bind optimized parameters and measure
+    bound = circuit.assign_parameters(result.x)
+    bound.measure_all()
+
+    # Sample bitstrings
+    counts = sampler.run([bound]).result()[0].data.meas.get_counts()
+
+    # Select the lowest-cost split, scored by baselines.cost.cost — the
+    # one function every split's quality is judged by.
+    best_split, best_cost = None, float("inf")
+
+    for bitstring in counts:
+        z = [1 if b == "0" else -1 for b in reversed(bitstring)]
+        c = cost(problem, z)
+
+        if c < best_cost:
+            best_cost = c
+            best_split = z
+
+    return {
+        "split": best_split,
+        "cost": best_cost,
+        "depth": depth,
+        "budget": budget,
+        "seed": seed,
+        "optimal_energy": float(result.fun)
+    }
