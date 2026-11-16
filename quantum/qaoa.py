@@ -13,6 +13,9 @@ from scipy.optimize import minimize
 from qiskit.circuit.library import QAOAAnsatz
 from qiskit.primitives import StatevectorEstimator, StatevectorSampler
 from qiskit.quantum_info import SparsePauliOp
+from qiskit_aer import AerSimulator
+from qiskit_aer.noise import NoiseModel, depolarizing_error, ReadoutError
+from qiskit import transpile
 
 from baselines.cost import cost
 
@@ -131,7 +134,16 @@ def build_grid_qaoa_circuit(problem: dict, depth: int = 1) -> QAOAAnsatz:
     cost_op = build_grid_cost_operator(problem)
     return QAOAAnsatz(cost_operator=cost_op, reps=depth)
 
-def qaoa_split(problem: dict, depth: int, budget: int, seed: int) -> dict:
+def _toy_noise_model(depth: int) -> NoiseModel:
+    nm = NoiseModel()
+    err_1q = depolarizing_error(0.001 * depth, 1)
+    err_2q = depolarizing_error(0.01 * depth, 2)
+    nm.add_all_qubit_quantum_error(err_1q, ["rz", "rx", "h"])
+    nm.add_all_qubit_quantum_error(err_2q, ["cx"])
+    nm.add_all_qubit_readout_error(ReadoutError([[0.98, 0.02], [0.02, 0.98]]))
+    return nm
+
+def qaoa_split(problem: dict, depth: int, budget: int, seed: int, noisy: bool = False) -> dict:
     """Run QAOA on a simulator and return a result.
 
     Args:
@@ -139,6 +151,9 @@ def qaoa_split(problem: dict, depth: int, budget: int, seed: int) -> dict:
         depth: number of QAOA layers (p).
         budget: number of circuit shots.
         seed: random seed, stored in the result for reproducibility.
+        noisy: routes sampling through a qiskit_aer.AerSimulator 
+            configured with a basic depolarizing + readout noise model 
+            instead of StatevectorSampler.
     """
     circuit = build_grid_qaoa_circuit(problem, depth)
     cost_op = build_grid_cost_operator(problem)
@@ -170,8 +185,14 @@ def qaoa_split(problem: dict, depth: int, budget: int, seed: int) -> dict:
     bound = circuit.assign_parameters(result.x)
     bound.measure_all()
 
-    # Sample bitstrings
-    counts = sampler.run([bound]).result()[0].data.meas.get_counts()
+    if noisy:
+        backend = AerSimulator(noise_model=_toy_noise_model(depth))
+        # Decompose the high-level QAOA instruction into gates Aer supports
+        compiled = transpile(bound,backend=backend,seed_transpiler=seed)
+        counts = backend.run(compiled, shots=budget,seed_simulator=seed).result().get_counts()
+    else:
+        sampler = StatevectorSampler(default_shots=budget, seed=seed)
+        counts = sampler.run([bound]).result()[0].data.meas.get_counts()
 
     # Select the lowest-cost split, scored by baselines.cost.cost — the
     # one function every split's quality is judged by.
