@@ -4,15 +4,27 @@ Loads an IEEE test grid and turns it into the problem dict every other
 module works from.
 """
 
+import numpy as np
 import pandapower as pp
 import pandapower.networks as pn
-
 
 DEFAULT_LAMBDA = 1.0
 
 _CASES = {
     "case14": pn.case14,
+    "case30": pn.case30,
 }
+
+# A line carrying ~0 MW (e.g. a synchronous-condenser spur) has weight 0, which makes the
+# *weighted* graph disconnected for networkx's spectral routines. Floor tiny weights.
+MIN_LINE_WEIGHT_MW = 0.01
+
+
+def _floor_weights(problem, floor=MIN_LINE_WEIGHT_MW):
+    w = problem["line_weights"]
+    floored = np.where(np.abs(np.asarray(w, dtype=float)) >= floor, w, floor)
+    problem["line_weights"] = floored.tolist() if isinstance(w, list) else floored
+    return problem
 
 
 def _build_net(name: str):
