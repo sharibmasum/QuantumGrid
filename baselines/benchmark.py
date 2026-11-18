@@ -1,0 +1,72 @@
+"""baselines/benchmark.py
+
+Side-by-side benchmark of the classical methods and QAOA against the exact
+optimum from brute force. Primary output: gap = (C_best - C_opt) / C_opt.
+"""
+import time                      # wall-clock timing per method
+
+import pandas as pd              # results table
+import matplotlib.pyplot as plt  # bar chart
+
+from baselines.cost import exact_best                      # brute-force optimum
+from baselines.heuristics import heuristic_split, METHODS  # random, spectral, kernighan_lin, annealing
+from quantum.qaoa import qaoa_split                        # QAOA sampler (simulated)
+
+
+def run_benchmark(problem, seeds=(0, 1, 2, 3, 4), budget=1000, qaoa_depth=1) -> pd.DataFrame:
+    """Run every method on `problem` for each seed; return a summary indexed by method.
+
+    Keep budget (1000) and len(seeds) (5) small until you've timed one pass:
+    qaoa_split is called once per seed and is the slow part.
+    """
+    # Exact minimum cost from brute force; every gap is measured against this.
+    exact_cost = exact_best(problem)["cost"]
+    if exact_cost == 0:
+        raise ValueError("exact optimum cost is 0; gap is undefined")
+
+    rows = []  # one row per (method, seed) run
+
+    for seed in seeds:
+        # Four classical methods through the shared heuristic interface.
+        for method in METHODS:
+            t0 = time.perf_counter()
+            r = heuristic_split(problem, method=method, budget=budget, seed=seed)
+            rows.append({"method": method, "seed": seed, "cost": r["cost"],
+                         "time_s": time.perf_counter() - t0})
+
+        # QAOA is not in METHODS, so it gets its own call and its own row.
+        t0 = time.perf_counter()
+        r = qaoa_split(problem, depth=qaoa_depth, budget=budget, seed=seed)
+        rows.append({"method": "qaoa", "seed": seed, "cost": r["cost"],
+                     "time_s": time.perf_counter() - t0})
+
+    df = pd.DataFrame(rows)
+
+    # Scope doc's gap formula: 0 means the method found the optimum.
+    df["gap"] = (df["cost"] - exact_cost) / abs(exact_cost)
+
+    # A valid split can never beat the exact minimum; a negative gap is a bug.
+    if (df["gap"] < -1e-9).any():
+        bad = df.loc[df["gap"] < -1e-9, ["method", "seed", "gap"]]
+        raise AssertionError(f"gap below zero, which should be impossible:\n{bad}")
+
+    # One row per method; gap is the primary column. std_gap is NaN for one seed.
+    return (
+        df.groupby("method")
+          .agg(mean_gap=("gap", "mean"),
+               std_gap=("gap", "std"),
+               mean_cost=("cost", "mean"),
+               mean_time_s=("time_s", "mean"))
+          .sort_values("mean_gap")
+    )
+
+
+def plot_benchmark(df: pd.DataFrame):
+    """Bar chart: method on x-axis, mean gap with std-dev error bars."""
+    fig, ax = plt.subplots(figsize=(7, 4))
+    ax.bar(df.index, df["mean_gap"], yerr=df["std_gap"].fillna(0), capsize=4)
+    ax.set_xlabel("Method")
+    ax.set_ylabel("Mean gap to exact optimum (0 = optimal)")
+    ax.set_title("Quantum Grid benchmark")
+    fig.tight_layout()
+    return fig
