@@ -70,15 +70,16 @@ def load_grid(name: str) -> dict:
         edges.append((pos[row.hv_bus], pos[row.lv_bus]))
         weights.append(abs(float(net.res_trafo.at[idx, "p_hv_mw"])))
 
-    return {
+    problem = {
         "name": name,
         "n_buses": len(bus_ids),
         "bus_loads": bus_loads,
         "edges": edges,
         "line_weights": weights,
         "lam": DEFAULT_LAMBDA,
-        "_net": net,  
+        "_net": net,
     }
+    return _floor_weights(problem)
 
 
 if __name__ == "__main__":
