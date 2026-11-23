@@ -5,3 +5,6 @@ __pycache__/
 .ipynb_checkpoints/
 .DS_Store
 *.egg-info/
+results/
+.venv_old/
+.venv_python315/
