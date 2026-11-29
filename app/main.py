@@ -4,6 +4,7 @@ Run from the repository root:
     python -m streamlit run app/main.py
 """
 
+import json
 import os
 import sys
 from argparse import Namespace
@@ -20,7 +21,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import streamlit as st  # noqa: E402
 from matplotlib.ticker import PercentFormatter  # noqa: E402
 
-from app.plots import plot_zone_map  # noqa: E402
+from app.plots import plot_zone_map, save_result  # noqa: E402
 from baselines.cost import exact_best  # noqa: E402
 from grid.loader import load_grid  # noqa: E402
 from quantum.sweep import run_sweep  # noqa: E402
@@ -76,6 +77,51 @@ def render_depth_gap_chart(chart_area, depths, qaoa_gaps, baseline_gaps):
     finally:
         plt.close(fig)
 
+@st.fragment(run_every="1s")
+def show_recent_results():
+    st.subheader("Recent saved results")
+
+    result_files = []
+    for path in (REPO_ROOT / "results").glob("*.json"):
+        try:
+            result_files.append((path.stat().st_mtime_ns, path))
+        except FileNotFoundError:
+            continue
+
+    result_files.sort(key=lambda item: item[0], reverse=True)
+
+    rows = []
+    for _, path in result_files:
+        try:
+            result = json.loads(path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            # A run may still be writing this file. Try again on the next tick.
+            continue
+
+        if not isinstance(result, dict) or "cost" not in result:
+            continue
+
+        gap = result.get("gap")
+        rows.append(
+            {
+                 "Method": result.get(
+            "method", path.stem.split("_", 1)[0]
+        ),
+        "Depth": result.get("depth"),
+        "Seed": result.get("seed"),
+        "Cost": result["cost"],
+        "Gap": f"{gap:.1%}" if isinstance(gap, (int, float)) else "—",
+        "Result file": path.name,
+            }
+        )
+
+        if len(rows) == 10:
+            break
+
+    if rows:
+        st.dataframe(rows, hide_index=True)
+    else:
+        st.info("Saved benchmark results will appear here.")
 
 st.title("QuantumGrid")
 
@@ -91,9 +137,10 @@ seed = st.sidebar.number_input("Seed", min_value=0, value=42)
 
 live_tab, = st.tabs(["Live"])
 
+
 with live_tab:
     st.write("Choose your benchmark settings in the sidebar.")
-
+    show_recent_results()
     if st.button("Start benchmark"):
         args = Namespace(depth=depth, budget=budget, seed=seed)
         methods = ALL_METHODS if method == "All methods" else [method]
@@ -191,9 +238,23 @@ with live_tab:
                         budgets=(budget,),
                         seeds=(seed,),
                     )
-                    gap = float(depth_results.iloc[0]["gap"])
+
+                    row = depth_results.iloc[0]
+                    gap = float(row["gap"])
                     qaoa_gaps[sweep_depth] = gap
 
+                    save_result({
+                        "method": "qaoa",
+                        "grid": grid_name,
+                        "depth": int(sweep_depth),
+                        "budget": int(budget),
+                        "seed": int(seed),
+                        "cost": float(row["cost"]),
+                        "exact_cost": float(exact_cost),
+                        "gap": gap,
+                    })
+                   
+                    
                     render_depth_gap_chart(
                         chart_area, depths, qaoa_gaps, baseline_gaps
                     )
