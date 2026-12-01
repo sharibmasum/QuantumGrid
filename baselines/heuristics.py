@@ -34,19 +34,30 @@ def _random_split(problem: dict, budget: int, seed: int) -> list:
 
 
 def balance_pass(problem: dict, split: list, max_evals: int) -> list:
-    """Deterministic post-hoc balancing pass, shared by min-cut heuristics.
+    """Improve a split by greedy single-bus flips, scored only by cost().
 
-    Steepest-descent single-bus flips: each round scores every one-bus flip
-    with cost() and applies the best strict improvement (lowest bus index on
-    ties). Stops at a local minimum or once max_evals cost() calls are spent,
-    so it can share a method's evaluation budget with the other heuristics.
-    Never returns a split that costs more than the one it was given.
+    A deterministic post-hoc balancing pass for min-cut heuristics (spectral
+    now, Kernighan-Lin in QUAN-26) that otherwise ignore the load-imbalance
+    term. Each round tries flipping every bus, keeps the single best strict
+    improvement (lowest bus index on ties), and repeats until no flip helps
+    or the evaluation budget runs out.
+
+    Args:
+        problem: output of grid.loader.load_grid.
+        split: starting split of +1/-1 values; not modified.
+        max_evals: cap on cost() calls for trial flips, so the pass can share
+            a method's evaluation budget with the other heuristics.
+
+    Returns:
+        A new split whose cost is never higher than the starting split's.
     """
+    # Work on a copy so the caller's split is left untouched
     split = list(split)
     current = cost(problem, split)
     evals = 0
 
     while evals < max_evals:
+        # Score every single-bus flip and remember the best one
         best_i, best_c = None, current
         for i in range(len(split)):
             if evals >= max_evals:
@@ -57,8 +68,12 @@ def balance_pass(problem: dict, split: list, max_evals: int) -> list:
             evals += 1
             if c < best_c:
                 best_i, best_c = i, c
+
+        # Stop at a local minimum: no flip lowers the cost
         if best_i is None:
             break
+
+        # Apply the best flip and go again
         split[best_i] *= -1
         current = best_c
 
@@ -66,9 +81,12 @@ def balance_pass(problem: dict, split: list, max_evals: int) -> list:
 
 
 def _fiedler_vector(G: nx.Graph) -> np.ndarray:
-    # Dense eigendecomposition: exact and deterministic (no random start
-    # vector, unlike nx.fiedler_vector), and cheap at grid sizes we can
-    # brute-force against anyway.
+    """Return the Fiedler vector of G's weighted Laplacian, one value per bus.
+
+    Uses a dense eigendecomposition rather than nx.fiedler_vector, which
+    starts from a random vector. This is exact and deterministic, and cheap
+    at the grid sizes we can brute-force against anyway.
+    """
     L = nx.laplacian_matrix(G, nodelist=sorted(G.nodes), weight="weight")
     _, vecs = np.linalg.eigh(L.toarray().astype(float))
     return vecs[:, 1]
@@ -79,18 +97,20 @@ def _spectral(problem: dict, budget: int) -> list:
 
     1. Sweep cut: order buses by Fiedler value and try each of the n-1
        threshold splits along that order, keeping the cheapest under cost().
-       (The plain sign split is one of these thresholds.) Because the sweep
-       scores both cut and load imbalance, the split point is chosen for the
-       full objective instead of min-cut alone.
+       The plain sign split is one of these thresholds. Because cost()
+       includes the load-imbalance penalty, the split point is chosen for
+       the full objective rather than for min-cut alone.
     2. Spend whatever is left of the evaluation budget on balance_pass().
 
-    No seed: the result depends only on the problem and the budget.
+    Takes no seed: the result depends only on the problem and the budget.
     """
+    # Order buses along the Fiedler vector (bus index breaks ties)
     G = _build_graph(problem)
     fiedler = _fiedler_vector(G)
     n = problem["n_buses"]
     order = sorted(range(n), key=lambda i: (fiedler[i], i))
 
+    # Sweep cut: the first k buses in that order form zone -1
     best_split, best_cost = None, float("inf")
     for k in range(1, n):
         split = [1] * n
@@ -100,6 +120,7 @@ def _spectral(problem: dict, budget: int) -> list:
         if c < best_cost:
             best_cost, best_split = c, split
 
+    # Refine with the remaining budget (the sweep used n-1 evaluations)
     return balance_pass(problem, best_split, max_evals=max(budget - (n - 1), 0))
 
 

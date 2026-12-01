@@ -63,32 +63,42 @@ class TestGridBisection(unittest.TestCase):
         self.assertEqual(res1["split"], res2["split"])
 
     def test_spectral_is_balance_aware(self):
-        """Spectral must land within 100% of the exact optimum on case14 (it was ~500x when balance-unaware)."""
+        """Verify spectral lands within 100% of the exact optimum on case14.
+
+        QUAN-25 acceptance check: before the balance-aware fix, spectral's
+        gap here was about 500x (49,944%).
+        """
         opt = exact_best(self.problem)["cost"]
         result = heuristic_split(self.problem, method="spectral", budget=1000, seed=0)
+
         self.assertLess((result["cost"] - opt) / opt, 1.0)
 
     def test_spectral_ignores_seed(self):
-        """Spectral is deterministic and seed-independent."""
+        """Verify spectral is deterministic and gives the same split for any seed."""
         r1 = heuristic_split(self.problem, method="spectral", budget=self.budget, seed=0)
         r2 = heuristic_split(self.problem, method="spectral", budget=self.budget, seed=7)
+
         self.assertEqual(r1["split"], r2["split"])
 
     def test_balance_pass_never_worsens_and_respects_budget(self):
-        """balance_pass only accepts improvements and stops at max_evals cost() calls."""
+        """Verify balance_pass only improves a split and stops at max_evals cost() calls."""
         start = [1] * self.problem["n_buses"]
         start_cost = cost(self.problem, start)
 
+        # The refined split is never worse, and the input list is not modified
         refined = balance_pass(self.problem, start, max_evals=200)
         self.assertLessEqual(cost(self.problem, refined), start_cost)
-        self.assertEqual(start, [1] * self.problem["n_buses"])  # input not mutated
+        self.assertEqual(start, [1] * self.problem["n_buses"])
 
+        # A zero budget returns the starting split unchanged
         self.assertEqual(balance_pass(self.problem, start, max_evals=0), start)
 
+        # Count real cost() calls: max_evals trial flips, plus 1 for the start
         calls = []
-        with patch("baselines.heuristics.cost", side_effect=lambda p, s: calls.append(1) or cost(p, s)):
+        counting_cost = lambda p, s: calls.append(1) or cost(p, s)
+        with patch("baselines.heuristics.cost", side_effect=counting_cost):
             balance_pass(self.problem, start, max_evals=5)
-        self.assertLessEqual(len(calls), 5 + 1)  # +1 for scoring the starting split
+        self.assertLessEqual(len(calls), 5 + 1)
 
     def test_unknown_method_raises(self):
         """Verify an unsupported method name raises ValueError."""
