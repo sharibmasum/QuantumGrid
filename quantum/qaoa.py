@@ -143,7 +143,10 @@ def _toy_noise_model(depth: int) -> NoiseModel:
     nm.add_all_qubit_readout_error(ReadoutError([[0.98, 0.02], [0.02, 0.98]]))
     return nm
 
-def qaoa_split(problem: dict, depth: int, budget: int, seed: int, noisy: bool = False) -> dict:
+def qaoa_split(
+    problem: dict, depth: int, budget: int, seed: int, noisy: bool = False,
+    *, initial_params: list[float] | np.ndarray | None = None,
+) -> dict:
     """Run QAOA on a simulator and return a result.
 
     Args:
@@ -154,6 +157,7 @@ def qaoa_split(problem: dict, depth: int, budget: int, seed: int, noisy: bool = 
         noisy: routes sampling through a qiskit_aer.AerSimulator 
             configured with a basic depolarizing + readout noise model 
             instead of StatevectorSampler.
+        initial_params: optional angles in circuit parameter order (beta, then gamma).
     """
     circuit = build_grid_qaoa_circuit(problem, depth)
     cost_op = build_grid_cost_operator(problem)
@@ -169,9 +173,13 @@ def qaoa_split(problem: dict, depth: int, budget: int, seed: int, noisy: bool = 
 
         return float(energy)
 
-    # Generate initial parameters
-    rng = np.random.default_rng(seed)
-    x0 = rng.uniform(0, np.pi, circuit.num_parameters)
+    if initial_params is None:
+        rng = np.random.default_rng(seed)
+        x0 = rng.uniform(0, np.pi, circuit.num_parameters)
+    else:
+        x0 = np.asarray(initial_params, dtype=float)
+        if x0.shape != (circuit.num_parameters,) or not np.isfinite(x0).all():
+            raise ValueError(f"initial_params must contain {circuit.num_parameters} finite angles")
 
     # Optimize parameters
     result = minimize(
@@ -212,5 +220,6 @@ def qaoa_split(problem: dict, depth: int, budget: int, seed: int, noisy: bool = 
         "depth": depth,
         "budget": budget,
         "seed": seed,
-        "optimal_energy": float(result.fun)
+        "optimal_energy": float(result.fun),
+        "optimal_params": result.x.tolist(),
     }

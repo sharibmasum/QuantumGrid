@@ -1,10 +1,6 @@
-"""One command that runs a full experiment end to end.
+"""Run a grid-splitting experiment and save the result to results/.
 
-Loads a grid, runs one method (classical heuristic or QAOA), scores it
-against the exact optimum when the grid is small enough, and saves the
-result to results/.
-
-Examples (run from anywhere):
+Examples from the repository root:
     python scripts/run_experiment.py --grid case14 --method spectral
     python scripts/run_experiment.py --method qaoa --depth 2 --budget 1000
     python scripts/run_experiment.py --all
@@ -21,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-# Make the repo root importable when run as `python scripts/run_experiment.py`.
+# Make the repo root importable when this file is run as a script.
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -32,28 +28,10 @@ from baselines.heuristics import METHODS, heuristic_split  # noqa: E402
 from grid.loader import load_grid  # noqa: E402
 from quantum.qaoa import qaoa_split  # noqa: E402
 
-# exact_best() brute-forces 2^(n-1) splits: fine for case14 (~8k),
-# hopeless for case30 (~500M). Skip the gap above this size.
+# Computing the exact optimum is practical only for smaller grids.
 MAX_EXACT_BUSES = 20
 
 ALL_METHODS = list(METHODS) + ["qaoa"]
-
-
-def parse_args(argv=None):
-    p = argparse.ArgumentParser(description="Run one grid-splitting experiment.")
-    p.add_argument("--grid", default="case14")
-    group = p.add_mutually_exclusive_group(required=True)
-    group.add_argument("--method", choices=ALL_METHODS)
-    group.add_argument("--all", action="store_true",
-                       help="run every classical method plus QAOA and print a table")
-    p.add_argument("--depth", type=int, default=1, help="QAOA layers (qaoa only)")
-    p.add_argument("--budget", type=int, default=1000)
-    p.add_argument("--seed", type=int, default=42)
-    p.add_argument("--depths", type=_int_list, default=None,
-                   help="sweep QAOA over these depths, e.g. 1-6 or 1,2,4 (overrides --depth)")
-    p.add_argument("--seeds", type=_int_list, default=None,
-                   help="sweep over these seeds, e.g. 0-4 or 0,1,7 (overrides --seed)")
-    return p.parse_args(argv)
 
 
 def _int_list(text):
@@ -63,6 +41,30 @@ def _int_list(text):
         lo, _, hi = part.strip().partition("-")
         values.extend(range(int(lo), int(hi) + 1) if hi else [int(lo)])
     return values
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Run one grid-splitting experiment."
+    )
+    parser.add_argument("--grid", default="case14")
+
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--method", choices=ALL_METHODS)
+    group.add_argument(
+        "--all",
+        action="store_true",
+        help="run every classical method plus QAOA and print a table",
+    )
+
+    parser.add_argument("--depth", type=int, default=1, help="QAOA layers (qaoa only)")
+    parser.add_argument("--budget", type=int, default=1000)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--depths", type=_int_list, default=None,
+                        help="sweep QAOA over these depths, e.g. 1-6 or 1,2,4 (overrides --depth)")
+    parser.add_argument("--seeds", type=_int_list, default=None,
+                        help="sweep over these seeds, e.g. 0-4 or 0,1,7 (overrides --seed)")
+    return parser.parse_args(argv)
 
 
 def run_method(problem, method, args, depth=None, seed=None):
@@ -88,6 +90,35 @@ def plan_steps(methods, args):
     return steps
 
 
+def run_and_save_method(problem, method, args, exact_cost, depth=None, seed=None):
+    """Run one method/depth/seed step, record its gap, and save the result.
+
+    depth/seed default to args.depth/args.seed (single-run callers, e.g. the
+    Streamlit live view, can omit them); a sweep passes each step's own values.
+    """
+    t0 = time.perf_counter()
+    result = run_method(problem, method, args, depth=depth, seed=seed)
+    wall_clock = time.perf_counter() - t0
+
+    gap = None
+    if exact_cost is not None and exact_cost != 0:
+        gap = (result["cost"] - exact_cost) / abs(exact_cost)
+
+    result["exact_cost"] = exact_cost
+    result["gap"] = gap
+    # Fill in the PRD §9.2 fields a method's own result doesn't carry, so
+    # each file says what produced it. Never overwrites a method's fields.
+    result.setdefault("method", method)
+    result.setdefault("grid", args.grid)
+    result.setdefault("budget", args.budget)
+    result.setdefault("noise", False)
+    result.setdefault("wall_clock_seconds", wall_clock)  # simulator time (NFR-04)
+    result.setdefault("timestamp", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    # Saved now, one file per step, so results/ shows progress mid-sweep.
+    path = save_result(result)
+    return result, path
+
+
 def main(argv=None):
     args = parse_args(argv)
     problem = load_grid(args.grid)
@@ -101,24 +132,10 @@ def main(argv=None):
     steps = plan_steps(methods, args)
     rows = []
     for i, (method, depth, seed) in enumerate(steps, start=1):
-        t0 = time.perf_counter()
-        result = run_method(problem, method, args, depth=depth, seed=seed)
-        wall_clock = time.perf_counter() - t0
-        gap = None
-        if exact_cost is not None and exact_cost != 0:
-            gap = (result["cost"] - exact_cost) / abs(exact_cost)
-        result["exact_cost"] = exact_cost
-        result["gap"] = gap
-        # Fill in the PRD §9.2 fields a method's own result doesn't carry, so
-        # each file says what produced it. Never overwrites a method's fields.
-        result.setdefault("method", method)
-        result.setdefault("grid", args.grid)
-        result.setdefault("budget", args.budget)
-        result.setdefault("noise", False)
-        result.setdefault("wall_clock_seconds", wall_clock)  # simulator time (NFR-04)
-        result.setdefault("timestamp", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-        # Saved now, one file per step, so results/ shows progress mid-sweep.
-        path = save_result(result)
+        result, path = run_and_save_method(
+            problem, method, args, exact_cost, depth=depth, seed=seed
+        )
+        gap = result["gap"]
         gap_str = f"{gap:.4f}" if gap is not None else "n/a"
         if sweeping:
             depth_str = f" depth={depth}" if depth is not None else ""
@@ -131,8 +148,8 @@ def main(argv=None):
     if args.all:
         print()
         print(f"{'method':<15}{'cost':>12}{'gap':>10}  saved")
-        for method, c, gap_str, path in rows:
-            print(f"{method:<15}{c:>12.3f}{gap_str:>10}  {path}")
+        for method, cost, gap_str, path in rows:
+            print(f"{method:<15}{cost:>12.3f}{gap_str:>10}  {path}")
         if exact_cost is not None:
             print(f"{'exact':<15}{exact_cost:>12.3f}")
 
@@ -140,6 +157,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    # save_result() writes to a relative results/ dir; anchor it at the repo root.
+    # save_result() writes to a relative results/ directory.
     os.chdir(REPO_ROOT)
     main()
