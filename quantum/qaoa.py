@@ -143,27 +143,30 @@ def _toy_noise_model(depth: int) -> NoiseModel:
     nm.add_all_qubit_readout_error(ReadoutError([[0.98, 0.02], [0.02, 0.98]]))
     return nm
 
-def qaoa_split(
-    problem: dict, depth: int, budget: int, seed: int, noisy: bool = False,
-    *, initial_params: list[float] | np.ndarray | None = None,
-) -> dict:
-    """Run QAOA on a simulator and return a result.
+# --- Case30 support (KT-02) -------------------------------------------------
+# A monolithic circuit needs one qubit per bus. A 30-qubit statevector is 16 GB
+# (complex128), and an MPS simulator does not help much here because the
+# load-balance term couples every pair of loaded buses. So above this many
+# buses qaoa_split switches to the qubit-bounded sequential approach below.
+MAX_MONOLITHIC_QUBITS = 20
+DEFAULT_BLOCK_QUBITS = 10   # qubits per sub-circuit (well inside the validated 14)
+DEFAULT_SWEEPS = 2          # passes over all blocks
 
-    Args:
-        problem: output of grid.loader.load_grid.
-        depth: number of QAOA layers (p).
-        budget: number of circuit shots.
-        seed: random seed, stored in the result for reproducibility.
-        noisy: routes sampling through a qiskit_aer.AerSimulator 
-            configured with a basic depolarizing + readout noise model 
-            instead of StatevectorSampler.
-        initial_params: optional angles in circuit parameter order (beta, then gamma).
+
+def _run_qaoa(
+    cost_op: SparsePauliOp, depth: int, budget: int, seed: int, noisy: bool,
+    initial_params: "list[float] | np.ndarray | None" = None,
+):
+    """Optimize QAOA parameters for `cost_op`, then sample the optimized circuit.
+
+    Returns (counts, optimal_energy, optimal_params). Shared by the monolithic
+    and sequential paths.
+
+    initial_params (OI-02): optional angles in circuit parameter order (beta,
+    then gamma) to seed COBYLA from, instead of a random x0.
     """
-    circuit = build_grid_qaoa_circuit(problem, depth)
-    cost_op = build_grid_cost_operator(problem)
-
+    circuit = QAOAAnsatz(cost_operator=cost_op, reps=depth)
     estimator = StatevectorEstimator()
-    sampler = StatevectorSampler(default_shots=budget, seed=seed)
 
     # Objective function for COBYLA
     def cost_func(params):
@@ -196,11 +199,44 @@ def qaoa_split(
     if noisy:
         backend = AerSimulator(noise_model=_toy_noise_model(depth))
         # Decompose the high-level QAOA instruction into gates Aer supports
-        compiled = transpile(bound,backend=backend,seed_transpiler=seed)
-        counts = backend.run(compiled, shots=budget,seed_simulator=seed).result().get_counts()
+        compiled = transpile(bound, backend=backend, seed_transpiler=seed)
+        counts = backend.run(compiled, shots=budget, seed_simulator=seed).result().get_counts()
     else:
         sampler = StatevectorSampler(default_shots=budget, seed=seed)
         counts = sampler.run([bound]).result()[0].data.meas.get_counts()
+
+    return counts, float(result.fun), result.x.tolist()
+
+
+def qaoa_split(
+    problem: dict, depth: int, budget: int, seed: int, noisy: bool = False,
+    *, initial_params: "list[float] | np.ndarray | None" = None,
+) -> dict:
+    """Run QAOA on a simulator and return a result.
+
+    Grids with more than MAX_MONOLITHIC_QUBITS buses (case30) are routed to
+    qaoa_split_sequential, which keeps every circuit small.
+
+    Args:
+        problem: output of grid.loader.load_grid.
+        depth: number of QAOA layers (p).
+        budget: number of circuit shots.
+        seed: random seed, stored in the result for reproducibility.
+        noisy: routes sampling through a qiskit_aer.AerSimulator
+            configured with a basic depolarizing + readout noise model
+            instead of StatevectorSampler.
+        initial_params: optional angles in circuit parameter order (beta, then
+            gamma). Only applies to the monolithic path: case30's sequential
+            path re-partitions buses into fresh random blocks on every call,
+            so there is no stable parameter shape to warm-start from.
+    """
+    if problem["n_buses"] > MAX_MONOLITHIC_QUBITS:
+        return qaoa_split_sequential(problem, depth, budget, seed, noisy=noisy)
+
+    cost_op = build_grid_cost_operator(problem)
+    counts, energy, optimal_params = _run_qaoa(
+        cost_op, depth, budget, seed, noisy, initial_params
+    )
 
     # Select the lowest-cost split, scored by baselines.cost.cost — the
     # one function every split's quality is judged by.
@@ -220,6 +256,146 @@ def qaoa_split(
         "depth": depth,
         "budget": budget,
         "seed": seed,
-        "optimal_energy": float(result.fun),
-        "optimal_params": result.x.tolist(),
+        "optimal_energy": energy,
+        "optimal_params": optimal_params,
+        "noise": noisy,
+        "mode": "monolithic",
+    }
+
+
+def build_block_cost_operator(problem: dict, block: List[int], split: List[int]) -> SparsePauliOp:
+    """Cost operator over the buses in `block`, with every other bus frozen at `split`.
+
+    Qubit k stands for bus block[k]. Constants are kept, so the operator's
+    diagonal entry for a block assignment equals baselines.cost.cost() of the
+    full split with that assignment dropped in. That makes sub-problem energies
+    directly comparable to the global cost, and is what the tests check.
+    """
+    nb = len(block)
+    qubit = {bus: k for k, bus in enumerate(block)}
+    d = problem["bus_loads"]
+    lam = problem["lam"]
+
+    const = 0.0
+    z_coeff = np.zeros(nb)                 # coefficient on Z_k
+    zz_coeff: Dict[Tuple[int, int], float] = {}   # coefficient on Z_k Z_l, k < l
+
+    # Cut term: w * (1 - s_i s_j) / 2 for every line.
+    for (i, j), w in zip(problem["edges"], problem["line_weights"]):
+        const += w / 2
+        in_i, in_j = i in qubit, j in qubit
+        if in_i and in_j:
+            k, l = sorted((qubit[i], qubit[j]))
+            zz_coeff[(k, l)] = zz_coeff.get((k, l), 0.0) - w / 2
+        elif in_i:
+            z_coeff[qubit[i]] -= w / 2 * split[j]
+        elif in_j:
+            z_coeff[qubit[j]] -= w / 2 * split[i]
+        else:
+            const -= w / 2 * split[i] * split[j]
+
+    # Balance term: lam * (L_fixed + sum_k d_k Z_k)^2, expanded (Z_k^2 = 1).
+    fixed_load = sum(d[b] * split[b] for b in range(problem["n_buses"]) if b not in qubit)
+    const += lam * fixed_load ** 2 + lam * sum(d[b] ** 2 for b in block)
+    for k, bus in enumerate(block):
+        z_coeff[k] += 2 * lam * fixed_load * d[bus]
+    for k in range(nb):
+        for l in range(k + 1, nb):
+            zz_coeff[(k, l)] = zz_coeff.get((k, l), 0.0) + 2 * lam * d[block[k]] * d[block[l]]
+
+    terms: List[Tuple[str, float]] = [("I" * nb, const)]
+    terms += [(_z_label(nb, k), c) for k, c in enumerate(z_coeff)]
+    terms += [(_z_label(nb, k, l), c) for (k, l), c in zz_coeff.items()]
+    return SparsePauliOp.from_list(terms).simplify()
+
+
+def _block_size(n: int, block_qubits: int) -> int:
+    """Near-equal block size so that no block exceeds `block_qubits`."""
+    n_blocks = -(-n // block_qubits)     # ceil
+    return -(-n // n_blocks)
+
+
+def _regional_blocks(problem: dict, block_qubits: int, rng) -> List[List[int]]:
+    """Cut the buses into near-equal blocks of at most `block_qubits`.
+
+    Blocks follow a breadth-first walk of the grid from a random bus, so each
+    block is a connected region (the regional sub-problems SPLIT-Q solves).
+    """
+    n = problem["n_buses"]
+    G = nx.Graph()
+    G.add_nodes_from(range(n))
+    G.add_edges_from(problem["edges"])
+
+    start = int(rng.integers(n))
+    order = [start] + [v for _, v in nx.bfs_edges(G, start)]
+    order += [v for v in range(n) if v not in order]   # buses not reachable from start
+
+    size = _block_size(n, block_qubits)
+    return [order[k:k + size] for k in range(0, n, size)]
+
+
+def qaoa_split_sequential(
+    problem: dict,
+    depth: int,
+    budget: int,
+    seed: int,
+    noisy: bool = False,
+    block_qubits: int = DEFAULT_BLOCK_QUBITS,
+    sweeps: int = DEFAULT_SWEEPS,
+) -> dict:
+    """Qubit-bounded sequential QAOA, in the spirit of SPLIT-Q (PRD 5.4).
+
+    Starts from a seeded random split. Each step picks a regional block of at
+    most `block_qubits` buses, freezes every other bus, builds the block's cost
+    operator, and runs ordinary QAOA on just those qubits. The best sampled
+    block assignment (scored by baselines.cost.cost on the full split) replaces
+    the incumbent only if it lowers the cost. Every circuit has at most
+    `block_qubits` qubits, whatever the grid size.
+
+    `budget` is the TOTAL shot count, split evenly over all sub-problems, so a
+    sequential run spends the same shots as a monolithic one.
+    `optimal_energy` is the QAOA expectation of the last sub-problem; because
+    block operators keep their constants, it is an expected global cost.
+    """
+    rng = np.random.default_rng(seed)
+    n = problem["n_buses"]
+
+    split = [int(rng.choice([1, -1])) for _ in range(n)]
+    best_cost = cost(problem, split)
+
+    blocks_per_sweep = -(-n // _block_size(n, block_qubits))
+    shots = max(budget // (blocks_per_sweep * sweeps), 1)
+
+    energy = float("nan")
+    n_subproblems = 0
+    for _ in range(sweeps):
+        for block in _regional_blocks(problem, block_qubits, rng):
+            block_op = build_block_cost_operator(problem, block, split)
+            sub_seed = int(rng.integers(2**31 - 1))
+            counts, energy, _ = _run_qaoa(block_op, depth, shots, sub_seed, noisy)
+            n_subproblems += 1
+
+            base, improved = split, None
+            for bitstring in counts:
+                trial = base[:]
+                for k, bus in enumerate(block):
+                    trial[bus] = 1 if bitstring[::-1][k] == "0" else -1
+                c = cost(problem, trial)
+                if c < best_cost:
+                    best_cost, improved = c, trial
+            if improved is not None:
+                split = improved
+
+    return {
+        "split": split,
+        "cost": best_cost,
+        "depth": depth,
+        "budget": budget,
+        "seed": seed,
+        "optimal_energy": energy,
+        "noise": noisy,
+        "mode": "sequential",
+        "block_qubits": block_qubits,
+        "sweeps": sweeps,
+        "n_subproblems": n_subproblems,
     }
