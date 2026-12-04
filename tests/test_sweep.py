@@ -102,3 +102,42 @@ def test_case14_cli_default_persists_all_six_depths(monkeypatch, result_dir, cap
         ],
     }
     assert "gap_to_optimal" in capsys.readouterr().out
+
+
+def test_warm_start_cli_interpolates_optimized_angles_per_budget_and_seed(
+    monkeypatch, result_dir,
+):
+    monkeypatch.setattr(sweep, "load_grid", lambda name: {"name": name})
+    monkeypatch.setattr(sweep, "exact_best", lambda problem: {"cost": 100.0})
+    starts = {}
+
+    def solve(problem, depth, budget, seed, *, initial_params=None):
+        starts[depth, budget, seed] = initial_params
+        beta = seed + depth
+        gamma = budget + depth
+        return {
+            "cost": 100.0,
+            "optimal_params": [beta + i * 3 for i in range(depth)]
+            + [gamma + i * 6 for i in range(depth)],
+        }
+
+    monkeypatch.setattr(sweep, "qaoa_split", solve)
+    sweep.main(["--warm-start"])
+    path, = result_dir.glob("qaoa_sweep_*.json")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert record["warm_start"] is True
+    assert record["values"] == [1, 2, 3, 4, 5, 6]
+    assert [row["depth"] for row in record["results"]] == record["values"]
+    assert starts[1, 2000, 0] is None
+    assert starts[2, 2000, 0].tolist() == [1, 1, 2001, 2001]
+
+    run_sweep({"name": "case14"}, (2, 3, 4), (2000, 3000), (1, 2), warm_start=True)
+    for budget in (2000, 3000):
+        for seed in (1, 2):
+            assert starts[2, budget, seed] is None
+            beta = seed + 3
+            gamma = budget + 3
+            assert starts[4, budget, seed] == pytest.approx([
+                beta, beta + 2, beta + 4, beta + 6,
+                gamma, gamma + 4, gamma + 8, gamma + 12,
+            ])

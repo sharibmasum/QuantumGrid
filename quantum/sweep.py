@@ -7,6 +7,7 @@ from time import perf_counter
 
 import pandas as pd
 import matplotlib.pyplot as plt
+import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if __name__ == "__main__" and str(REPO_ROOT) not in sys.path:
@@ -21,21 +22,46 @@ DEFAULT_DEPTHS = tuple(range(1, 7))
 DEFAULT_BUDGET = 2000
 
 
+def _interpolate_angles(optimal_params):
+    """Apply Zhou et al.'s INTERP (Appendix B.1) to beta and gamma independently."""
+    # Qiskit's circuit parameter order is all beta angles followed by all gamma angles.
+    angles = np.asarray(optimal_params).reshape(2, -1)
+    weights = np.arange(1, angles.shape[1]) / angles.shape[1]
+    middle = weights * angles[:, :-1] + (1 - weights) * angles[:, 1:]
+    return np.concatenate((angles[:, :1], middle, angles[:, -1:]), axis=1).ravel()
+
+
 def run_sweep(
-    problem, depths=DEFAULT_DEPTHS, budgets=(DEFAULT_BUDGET,), seeds=(0, 1, 2)
+    problem, depths=DEFAULT_DEPTHS, budgets=(DEFAULT_BUDGET,), seeds=(0, 1, 2),
+    *, warm_start: bool = False,
 ) -> pd.DataFrame:
     """Return one row per depth, shot budget and seed, and save a §9.3 JSON record."""
+    depths = tuple(depths)
+    if warm_start and any(
+        current != previous + 1 for previous, current in zip(depths, depths[1:])
+    ):
+        raise ValueError("Warm-start depths must be consecutive and ascending.")
+
     exact_cost = exact_best(problem)["cost"]
 
     if exact_cost == 0:
         raise ValueError("Exact cost cannot be zero when calculating the gap.")
 
-    depths = tuple(depths)
+    optimal_params = {}
     rows = []
     for depth, budget, seed in itertools.product(depths, budgets, seeds):
         started = perf_counter()
-        r = qaoa_split(problem, depth=depth, budget=budget, seed=seed)
+        previous = optimal_params.get((depth - 1, budget, seed))
+        if previous is None:
+            r = qaoa_split(problem, depth=depth, budget=budget, seed=seed)
+        else:
+            r = qaoa_split(
+                problem, depth=depth, budget=budget, seed=seed,
+                initial_params=_interpolate_angles(previous),
+            )
         elapsed = perf_counter() - started
+        if warm_start:
+            optimal_params[depth, budget, seed] = r["optimal_params"]
         gap = (r["cost"] - exact_cost) / abs(exact_cost)
         rows.append({"depth": depth, "budget": budget, "seed": seed,
                      "cost": r["cost"], "gap": gap, "wall_clock_seconds": elapsed})
@@ -44,7 +70,7 @@ def run_sweep(
         "grid": problem["name"],
         "sweep_over": "depth",
         "values": list(depths),
-        "warm_start": False,
+        "warm_start": warm_start,
         "results": [
             {
                 "depth": row["depth"],
@@ -77,6 +103,8 @@ def main(argv=None):
     parser.add_argument("--depths", default="1-6", help="inclusive depth range (e.g. 1-6)")
     parser.add_argument("--budget", type=int, default=DEFAULT_BUDGET, help="shots per run")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--warm-start", action="store_true",
+                        help="initialize each depth from the previous depth's optimized angles")
     args = parser.parse_args(argv)
 
     try:
@@ -91,7 +119,8 @@ def main(argv=None):
         parser.error("--seed must be nonnegative")
 
     rows = run_sweep(
-        load_grid("case14"), range(first, last + 1), (args.budget,), (args.seed,)
+        load_grid("case14"), range(first, last + 1), (args.budget,), (args.seed,),
+        warm_start=args.warm_start,
     )
     print(rows.rename(columns={"gap": "gap_to_optimal"}).to_string(index=False))
 
