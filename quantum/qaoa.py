@@ -153,10 +153,17 @@ DEFAULT_BLOCK_QUBITS = 10   # qubits per sub-circuit (well inside the validated 
 DEFAULT_SWEEPS = 2          # passes over all blocks
 
 
-def _run_qaoa(cost_op: SparsePauliOp, depth: int, budget: int, seed: int, noisy: bool):
+def _run_qaoa(
+    cost_op: SparsePauliOp, depth: int, budget: int, seed: int, noisy: bool,
+    initial_params: "list[float] | np.ndarray | None" = None,
+):
     """Optimize QAOA parameters for `cost_op`, then sample the optimized circuit.
 
-    Returns (counts, optimal_energy). Shared by the monolithic and sequential paths.
+    Returns (counts, optimal_energy, optimal_params). Shared by the monolithic
+    and sequential paths.
+
+    initial_params (OI-02): optional angles in circuit parameter order (beta,
+    then gamma) to seed COBYLA from, instead of a random x0.
     """
     circuit = QAOAAnsatz(cost_operator=cost_op, reps=depth)
     estimator = StatevectorEstimator()
@@ -169,9 +176,13 @@ def _run_qaoa(cost_op: SparsePauliOp, depth: int, budget: int, seed: int, noisy:
 
         return float(energy)
 
-    # Generate initial parameters
-    rng = np.random.default_rng(seed)
-    x0 = rng.uniform(0, np.pi, circuit.num_parameters)
+    if initial_params is None:
+        rng = np.random.default_rng(seed)
+        x0 = rng.uniform(0, np.pi, circuit.num_parameters)
+    else:
+        x0 = np.asarray(initial_params, dtype=float)
+        if x0.shape != (circuit.num_parameters,) or not np.isfinite(x0).all():
+            raise ValueError(f"initial_params must contain {circuit.num_parameters} finite angles")
 
     # Optimize parameters
     result = minimize(
@@ -194,10 +205,13 @@ def _run_qaoa(cost_op: SparsePauliOp, depth: int, budget: int, seed: int, noisy:
         sampler = StatevectorSampler(default_shots=budget, seed=seed)
         counts = sampler.run([bound]).result()[0].data.meas.get_counts()
 
-    return counts, float(result.fun)
+    return counts, float(result.fun), result.x.tolist()
 
 
-def qaoa_split(problem: dict, depth: int, budget: int, seed: int, noisy: bool = False) -> dict:
+def qaoa_split(
+    problem: dict, depth: int, budget: int, seed: int, noisy: bool = False,
+    *, initial_params: "list[float] | np.ndarray | None" = None,
+) -> dict:
     """Run QAOA on a simulator and return a result.
 
     Grids with more than MAX_MONOLITHIC_QUBITS buses (case30) are routed to
@@ -211,12 +225,18 @@ def qaoa_split(problem: dict, depth: int, budget: int, seed: int, noisy: bool = 
         noisy: routes sampling through a qiskit_aer.AerSimulator
             configured with a basic depolarizing + readout noise model
             instead of StatevectorSampler.
+        initial_params: optional angles in circuit parameter order (beta, then
+            gamma). Only applies to the monolithic path: case30's sequential
+            path re-partitions buses into fresh random blocks on every call,
+            so there is no stable parameter shape to warm-start from.
     """
     if problem["n_buses"] > MAX_MONOLITHIC_QUBITS:
         return qaoa_split_sequential(problem, depth, budget, seed, noisy=noisy)
 
     cost_op = build_grid_cost_operator(problem)
-    counts, energy = _run_qaoa(cost_op, depth, budget, seed, noisy)
+    counts, energy, optimal_params = _run_qaoa(
+        cost_op, depth, budget, seed, noisy, initial_params
+    )
 
     # Select the lowest-cost split, scored by baselines.cost.cost — the
     # one function every split's quality is judged by.
@@ -237,6 +257,7 @@ def qaoa_split(problem: dict, depth: int, budget: int, seed: int, noisy: bool = 
         "budget": budget,
         "seed": seed,
         "optimal_energy": energy,
+        "optimal_params": optimal_params,
         "noise": noisy,
         "mode": "monolithic",
     }
@@ -351,7 +372,7 @@ def qaoa_split_sequential(
         for block in _regional_blocks(problem, block_qubits, rng):
             block_op = build_block_cost_operator(problem, block, split)
             sub_seed = int(rng.integers(2**31 - 1))
-            counts, energy = _run_qaoa(block_op, depth, shots, sub_seed, noisy)
+            counts, energy, _ = _run_qaoa(block_op, depth, shots, sub_seed, noisy)
             n_subproblems += 1
 
             base, improved = split, None

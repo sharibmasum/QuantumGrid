@@ -26,9 +26,12 @@ def save_result(result: dict) -> str:
     """
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    tag = result.get("method") or (
-        "qaoa" if "depth" in result else "exact"
-    )
+    tag = result.get("method")
+    if not tag:
+        if "sweep_over" in result:
+            tag = "qaoa_sweep"
+        else:
+            tag = "qaoa" if "depth" in result else "exact"
 
     ts = time.strftime("%Y%m%dT%H%M%S")
     seed = result.get("seed", "na")
