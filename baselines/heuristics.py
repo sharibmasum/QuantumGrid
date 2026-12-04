@@ -36,8 +36,8 @@ def _random_split(problem: dict, budget: int, seed: int) -> list:
 def balance_pass(problem: dict, split: list, max_evals: int) -> list:
     """Improve a split by greedy single-bus flips, scored only by cost().
 
-    A deterministic post-hoc balancing pass for min-cut heuristics (spectral
-    now, Kernighan-Lin in QUAN-26) that otherwise ignore the load-imbalance
+    A deterministic post-hoc balancing pass for the min-cut heuristics
+    (spectral and Kernighan-Lin) that otherwise ignore the load-imbalance
     term. Each round tries flipping every bus, keeps the single best strict
     improvement (lowest bus index on ties), and repeats until no flip helps
     or the evaluation budget runs out.
@@ -124,12 +124,27 @@ def _spectral(problem: dict, budget: int) -> list:
     return balance_pass(problem, best_split, max_evals=max(budget - (n - 1), 0))
 
 
-def _kernighan_lin(problem: dict, seed: int) -> list:
+def _kernighan_lin(problem: dict, budget: int, seed: int) -> list:
+    """Balance-aware Kernighan-Lin bisection, scored only by cost().
+
+    1. Kernighan-Lin: networkx's seeded bisection into two equal-count halves
+       that minimises cut weight. It never looks at bus loads, so on its own
+       it can leave a large load imbalance.
+    2. Spend the evaluation budget on balance_pass(), which flips single buses
+       under cost() and so trades cut weight against the imbalance penalty.
+
+    Kernighan-Lin itself makes no cost() calls, so the whole budget goes to
+    the balancing pass.
+    """
+    # Min-cut, equal-count bisection (seed picks the random starting halves)
     G = _build_graph(problem)
     part_a, _ = nx.algorithms.community.kernighan_lin_bisection(
         G, weight="weight", seed=seed
     )
-    return [1 if i in part_a else -1 for i in range(problem["n_buses"])]
+    split = [1 if i in part_a else -1 for i in range(problem["n_buses"])]
+
+    # Refine for the full objective, including the load-imbalance term
+    return balance_pass(problem, split, max_evals=budget)
 
 
 def _simulated_annealing(problem: dict, budget: int, seed: int) -> tuple:
@@ -170,7 +185,7 @@ def heuristic_split(problem: dict, method: str, budget: int, seed: int) -> dict:
     elif method == "spectral":
         split = _spectral(problem, budget)
     elif method == "kernighan_lin":
-        split = _kernighan_lin(problem, seed)
+        split = _kernighan_lin(problem, budget, seed)
     elif method == "annealing":
         split, _ = _simulated_annealing(problem, budget, seed)
     else:
