@@ -1,4 +1,3 @@
-
 """Streamlit entry point.
 
 Run from the repository root:
@@ -10,6 +9,7 @@ import os
 import sys
 from argparse import Namespace
 from pathlib import Path
+from time import perf_counter
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -26,6 +26,7 @@ from app.plots import plot_zone_map, save_result  # noqa: E402
 from baselines.benchmark import verdict  # noqa: E402
 from baselines.cost import exact_best  # noqa: E402
 from grid.loader import load_grid  # noqa: E402
+from quantum.qaoa import qaoa_split  # noqa: E402
 from quantum.sweep import run_sweep  # noqa: E402
 from scripts.run_experiment import ALL_METHODS, run_and_save_method  # noqa: E402
 
@@ -35,7 +36,9 @@ def exact_cost_for(grid_name: str) -> float:
     return exact_best(load_grid(grid_name))["cost"]
 
 
-def render_depth_gap_chart(chart_area, depths, qaoa_gaps, baseline_gaps):
+def render_depth_gap_chart(
+    chart_area, depths, qaoa_gaps, baseline_gaps, noisy_gaps=None
+):
     """Draw completed QAOA depths and the classical reference lines."""
     fig, ax = plt.subplots()
 
@@ -57,7 +60,19 @@ def render_depth_gap_chart(chart_area, depths, qaoa_gaps, baseline_gaps):
                 marker="o",
                 color="black",
                 linewidth=2,
-                label="QAOA",
+                label="QAOA (noiseless)",
+            )
+
+        if noisy_gaps:
+            completed_depths = sorted(noisy_gaps)
+            ax.plot(
+                completed_depths,
+                [noisy_gaps[depth] for depth in completed_depths],
+                marker="s",
+                color="purple",
+                linestyle="-.",
+                linewidth=2,
+                label="QAOA (noisy)",
             )
 
         ax.set_title("QAOA Depth vs. Optimality Gap")
@@ -114,6 +129,12 @@ def show_recent_results():
                 ),
                 "Depth": result.get("depth"),
                 "Seed": result.get("seed"),
+                "Budget": result.get("budget"),
+                "Noise": (
+                    "Noisy" if result.get("noise") is True
+                    else "Noiseless" if result.get("noise") is False
+                    else "—"
+                ),
                 "Cost": result["cost"],
                 "Gap": (
                     f"{gap:.1%}"
@@ -182,6 +203,10 @@ depth = (
 budget = st.sidebar.number_input("Budget", min_value=1, value=1000)
 seed = st.sidebar.number_input("Seed", min_value=0, value=42)
 
+include_noise = st.sidebar.checkbox(
+    "Include noisy QAOA in depth sweep", value=True
+)
+
 live_tab, = st.tabs(["Live"])
 
 
@@ -196,7 +221,7 @@ with live_tab:
 
     # QUAN-33: Live benchmark and progress tracking.
     if st.button("Start benchmark"):
-        args = Namespace(depth=depth, budget=budget, seed=seed)
+        args = Namespace(depth=depth, grid=grid_name, budget=budget, seed=seed)
 
         methods = ALL_METHODS if method == "All methods" else [method]
         results = []
@@ -260,13 +285,16 @@ with live_tab:
 
     st.write(
         "Compare QAOA across depths 1–3 against the classical baselines "
-        "using the selected budget and seed."
+        "using the selected budget and seed. Enable the noise checkbox "
+        "to compare noisy and noiseless QAOA in the same chart."
     )
 
     if st.button("Start depth sweep (1–3)"):
         depths = (1, 2, 3)
         baseline_gaps = {}
         qaoa_gaps = {}
+        noisy_gaps = {}
+        comparison_rows = []
 
         with st.status(
             "Preparing depth sweep…", expanded=True
@@ -283,6 +311,7 @@ with live_tab:
 
             else:
                 baseline_args = Namespace(
+                    grid=grid_name,
                     depth=None,
                     budget=budget,
                     seed=seed,
@@ -317,7 +346,7 @@ with live_tab:
 
                 for index, sweep_depth in enumerate(depths, start=1):
                     status.update(
-                        label=f"Running QAOA · seed {seed} · depth {sweep_depth}"
+                        label=f"Running noiseless QAOA · seed {seed} · depth {sweep_depth}"
                     )
 
                     depth_results = run_sweep(
@@ -326,34 +355,76 @@ with live_tab:
                         budgets=(budget,),
                         seeds=(seed,),
                     )
-
                     row = depth_results.iloc[0]
                     gap = float(row["gap"])
-                    qaoa_gaps[sweep_depth] = gap
-
-                    save_result({
+                    noiseless_record = {
                         "method": "qaoa",
                         "grid": grid_name,
                         "depth": int(sweep_depth),
                         "budget": int(budget),
                         "seed": int(seed),
+                        "noise": False,
+                        "warm_start": False,
                         "cost": float(row["cost"]),
                         "exact_cost": float(exact_cost),
                         "gap": gap,
-                    })
+                        "gap_to_optimal": gap,
+                        "wall_clock_seconds": float(row["wall_clock_seconds"]),
+                    }
+                    save_result(noiseless_record)
 
+                    paired_records = [noiseless_record]
+                    if include_noise:
+                        status.update(
+                            label=f"Running noisy QAOA · seed {seed} · depth {sweep_depth}"
+                        )
+                        started = perf_counter()
+                        noisy_result = qaoa_split(
+                            problem,
+                            depth=sweep_depth,
+                            budget=budget,
+                            seed=seed,
+                            noisy=True,
+                        )
+                        elapsed = perf_counter() - started
+                        noisy_cost = float(noisy_result["cost"])
+                        noisy_gap = (noisy_cost - exact_cost) / abs(exact_cost)
+                        noisy_record = {
+                            **noiseless_record,
+                            "noise": True,
+                            "cost": noisy_cost,
+                            "gap": float(noisy_gap),
+                            "gap_to_optimal": float(noisy_gap),
+                            "wall_clock_seconds": elapsed,
+                        }
+                        save_result(noisy_record)
+                        paired_records.append(noisy_record)
+                        noisy_gaps[sweep_depth] = noisy_gap
+
+                    # Publish both points together for each completed comparison.
+                    qaoa_gaps[sweep_depth] = gap
                     render_depth_gap_chart(
-                        chart_area,
-                        depths,
-                        qaoa_gaps,
-                        baseline_gaps,
+                        chart_area, depths, qaoa_gaps, baseline_gaps, noisy_gaps
                     )
 
-                    st.write(
-                        f"Completed QAOA depth {sweep_depth} · gap {gap:.1%}"
-                    )
-
+                    for record in paired_records:
+                        comparison_rows.append({
+                            "Depth": record["depth"],
+                            "Budget": record["budget"],
+                            "Seed": record["seed"],
+                            "Noise": "Noisy" if record["noise"] else "Noiseless",
+                            "Cost": record["cost"],
+                            "Gap": f"{record['gap']:.1%}",
+                            "Time (s)": round(record["wall_clock_seconds"], 3),
+                        })
+                        noise_label = "noisy" if record["noise"] else "noiseless"
+                        st.write(
+                            f"Completed {noise_label} QAOA depth {sweep_depth} "
+                            f"· gap {record['gap']:.1%}"
+                        )
                     progress.progress(index / len(depths))
+
+                st.dataframe(comparison_rows, hide_index=True)
 
                 status.update(
                     label="Depth sweep completed",
