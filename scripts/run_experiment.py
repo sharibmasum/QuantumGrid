@@ -64,7 +64,15 @@ def parse_args(argv=None):
                         help="sweep QAOA over these depths, e.g. 1-6 or 1,2,4 (overrides --depth)")
     parser.add_argument("--seeds", type=_int_list, default=None,
                         help="sweep over these seeds, e.g. 0-4 or 0,1,7 (overrides --seed)")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+
+    if args.budget < 1:
+        parser.error("--budget must be positive")
+
+    if args.seed < 0:
+        parser.error("--seed must be nonnegative")
+
+    return args
 
 
 def run_method(problem, method, args, depth=None, seed=None):
