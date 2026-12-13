@@ -1,3 +1,4 @@
+
 """Streamlit entry point.
 
 Run from the repository root:
@@ -22,6 +23,7 @@ import streamlit as st  # noqa: E402
 from matplotlib.ticker import PercentFormatter  # noqa: E402
 
 from app.plots import plot_zone_map, save_result  # noqa: E402
+from baselines.benchmark import verdict  # noqa: E402
 from baselines.cost import exact_best  # noqa: E402
 from grid.loader import load_grid  # noqa: E402
 from quantum.sweep import run_sweep  # noqa: E402
@@ -77,8 +79,10 @@ def render_depth_gap_chart(chart_area, depths, qaoa_gaps, baseline_gaps):
     finally:
         plt.close(fig)
 
+
 @st.fragment(run_every="1s")
 def show_recent_results():
+    """Automatically display recently saved experiment results."""
     st.subheader("Recent saved results")
 
     result_files = []
@@ -95,23 +99,28 @@ def show_recent_results():
         try:
             result = json.loads(path.read_text(encoding="utf-8"))
         except (FileNotFoundError, json.JSONDecodeError):
-            # A run may still be writing this file. Try again on the next tick.
+            # A run may still be writing this file.
             continue
 
         if not isinstance(result, dict) or "cost" not in result:
             continue
 
         gap = result.get("gap")
+
         rows.append(
             {
-                 "Method": result.get(
-            "method", path.stem.split("_", 1)[0]
-        ),
-        "Depth": result.get("depth"),
-        "Seed": result.get("seed"),
-        "Cost": result["cost"],
-        "Gap": f"{gap:.1%}" if isinstance(gap, (int, float)) else "—",
-        "Result file": path.name,
+                "Method": result.get(
+                    "method", path.stem.split("_", 1)[0]
+                ),
+                "Depth": result.get("depth"),
+                "Seed": result.get("seed"),
+                "Cost": result["cost"],
+                "Gap": (
+                    f"{gap:.1%}"
+                    if isinstance(gap, (int, float))
+                    else "—"
+                ),
+                "Result file": path.name,
             }
         )
 
@@ -123,15 +132,53 @@ def show_recent_results():
     else:
         st.info("Saved benchmark results will appear here.")
 
+
+@st.fragment(run_every="1s")
+def show_verdict(grid_name):
+    """Display the verdict using the existing benchmark logic."""
+    st.subheader("Quantum Advantage Verdict")
+
+    result = verdict(
+        results_dir=REPO_ROOT / "results",
+        grid=grid_name,
+    )
+
+    # Support both verdict codes and existing human-readable labels.
+    label = result["verdict"].strip().lower().replace("_", " ")
+
+    labels = {
+        "not enough data": "not enough data yet",
+        "no advantage": "no advantage found",
+        "accuracy edge": "accuracy edge found",
+        "speed edge": "speed edge found",
+    }
+
+    label = labels.get(label, label)
+
+    if label == "not enough data yet":
+        st.info(label)
+    elif label == "no advantage found":
+        st.warning(label)
+    elif label in ("accuracy edge found", "speed edge found"):
+        st.success(label)
+    else:
+        st.error(f"Unexpected verdict: {label}")
+
+
 st.title("QuantumGrid")
 
 grid_name = st.sidebar.selectbox("Grid", ["case14"])
-method = st.sidebar.selectbox("Method", ["All methods"] + ALL_METHODS)
+
+method = st.sidebar.selectbox(
+    "Method", ["All methods"] + ALL_METHODS
+)
+
 depth = (
     st.sidebar.slider("QAOA depth", 1, 3, 1)
     if method in ("qaoa", "All methods")
     else None
 )
+
 budget = st.sidebar.number_input("Budget", min_value=1, value=1000)
 seed = st.sidebar.number_input("Seed", min_value=0, value=42)
 
@@ -140,34 +187,54 @@ live_tab, = st.tabs(["Live"])
 
 with live_tab:
     st.write("Choose your benchmark settings in the sidebar.")
+
+    # QUAN-36: Verdict indicator.
+    show_verdict(grid_name)
+
+    # QUAN-35: Automatic results refresh.
     show_recent_results()
+
+    # QUAN-33: Live benchmark and progress tracking.
     if st.button("Start benchmark"):
         args = Namespace(depth=depth, budget=budget, seed=seed)
+
         methods = ALL_METHODS if method == "All methods" else [method]
         results = []
 
         with st.status("Loading grid…", expanded=True) as status:
             problem = load_grid(grid_name)
+
             status.update(label="Calculating exact cost…")
             exact_cost = exact_cost_for(grid_name)
+
             progress = st.progress(0)
 
             for index, current_method in enumerate(methods, start=1):
-                depth_text = str(depth) if current_method == "qaoa" else "N/A"
+                depth_text = (
+                    str(depth) if current_method == "qaoa" else "N/A"
+                )
+
                 status.update(
                     label=f"Running {current_method} · seed {seed} · depth {depth_text}"
                 )
+
                 result, _ = run_and_save_method(
                     problem, current_method, args, exact_cost
                 )
+
                 results.append(result)
+
                 st.write(f"Completed: {current_method}")
                 progress.progress(index / len(methods))
 
-            status.update(label="Benchmark completed", state="complete")
+            status.update(
+                label="Benchmark completed",
+                state="complete",
+            )
 
         for current_method, result in zip(methods, results):
             st.subheader(current_method)
+
             gap = result["gap"]
             left, right = st.columns([1, 2])
 
@@ -187,7 +254,10 @@ with live_tab:
                     plt.close(fig)
 
     st.divider()
+
+    # QUAN-34: Live depth-vs-gap chart.
     st.subheader("Live Depth Sweep")
+
     st.write(
         "Compare QAOA across depths 1–3 against the classical baselines "
         "using the selected budget and seed."
@@ -198,7 +268,10 @@ with live_tab:
         baseline_gaps = {}
         qaoa_gaps = {}
 
-        with st.status("Preparing depth sweep…", expanded=True) as status:
+        with st.status(
+            "Preparing depth sweep…", expanded=True
+        ) as status:
+
             problem = load_grid(grid_name)
             exact_cost = exact_cost_for(grid_name)
 
@@ -207,24 +280,39 @@ with live_tab:
                     label="Gap unavailable for this grid",
                     state="error",
                 )
+
             else:
-                baseline_args = Namespace(depth=None, budget=budget, seed=seed)
+                baseline_args = Namespace(
+                    depth=None,
+                    budget=budget,
+                    seed=seed,
+                )
 
                 for method_name in ALL_METHODS:
                     if method_name == "qaoa":
                         continue
 
-                    status.update(label=f"Running {method_name} · seed {seed}")
+                    status.update(
+                        label=f"Running {method_name} · seed {seed}"
+                    )
+
                     result, _ = run_and_save_method(
                         problem, method_name, baseline_args, exact_cost
                     )
+
                     baseline_gaps[method_name] = result["gap"]
+
                     st.write(f"Completed: {method_name}")
 
                 chart_area = st.empty()
+
                 render_depth_gap_chart(
-                    chart_area, depths, qaoa_gaps, baseline_gaps
+                    chart_area,
+                    depths,
+                    qaoa_gaps,
+                    baseline_gaps,
                 )
+
                 progress = st.progress(0)
 
                 for index, sweep_depth in enumerate(depths, start=1):
@@ -253,12 +341,21 @@ with live_tab:
                         "exact_cost": float(exact_cost),
                         "gap": gap,
                     })
-                   
-                    
+
                     render_depth_gap_chart(
-                        chart_area, depths, qaoa_gaps, baseline_gaps
+                        chart_area,
+                        depths,
+                        qaoa_gaps,
+                        baseline_gaps,
                     )
-                    st.write(f"Completed QAOA depth {sweep_depth} · gap {gap:.1%}")
+
+                    st.write(
+                        f"Completed QAOA depth {sweep_depth} · gap {gap:.1%}"
+                    )
+
                     progress.progress(index / len(depths))
 
-                status.update(label="Depth sweep completed", state="complete")
+                status.update(
+                    label="Depth sweep completed",
+                    state="complete",
+                )
