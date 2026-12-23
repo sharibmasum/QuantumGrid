@@ -58,6 +58,8 @@ def parse_args(argv=None):
     )
 
     parser.add_argument("--depth", type=int, default=1, help="QAOA layers (qaoa only)")
+    parser.add_argument("--objective", choices=("mean", "cvar"), default="mean",
+                        help="QAOA optimizer objective (default: mean)")
     parser.add_argument("--budget", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--depths", type=_int_list, default=None,
@@ -79,7 +81,8 @@ def run_method(problem, method, args, depth=None, seed=None):
     depth = args.depth if depth is None else depth
     seed = args.seed if seed is None else seed
     if method == "qaoa":
-        return qaoa_split(problem, depth=depth, budget=args.budget, seed=seed)
+        return qaoa_split(problem, depth=depth, budget=args.budget, seed=seed,
+                          objective=getattr(args, "objective", "mean"))
     return heuristic_split(problem, method=method, budget=args.budget, seed=seed)
 
 

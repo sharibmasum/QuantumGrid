@@ -6,7 +6,8 @@ Qiskit simulator, and returns the lowest-cost split seen.
 Before trusting any QAOA number: the cost operator must agree with
 baselines.cost.cost() on every split of the 14-bus grid (16,384 of them).
 """
-from typing import Dict, List, Tuple
+from math import ceil
+from typing import Callable, Dict, List, Tuple
 import numpy as np
 import networkx as nx
 from scipy.optimize import minimize
@@ -151,30 +152,78 @@ def _toy_noise_model(depth: int) -> NoiseModel:
 MAX_MONOLITHIC_QUBITS = 20
 DEFAULT_BLOCK_QUBITS = 10   # qubits per sub-circuit (well inside the validated 14)
 DEFAULT_SWEEPS = 2          # passes over all blocks
+CVAR_ALPHA = 0.25
+CVAR_SHOTS_PER_ITERATION = 1000
+
+
+def _validate_objective(objective: str) -> None:
+    if objective not in ("mean", "cvar"):
+        raise ValueError("objective must be 'mean' or 'cvar'")
+
+
+def _decode_split(bitstring: str) -> List[int]:
+    """Convert Qiskit's little-endian measurements to bus order."""
+    return [1 if b == "0" else -1 for b in reversed(bitstring)]
+
+
+def _cvar(counts: Dict[str, int], score: Callable[[str], float],
+          alpha: float = CVAR_ALPHA) -> float:
+    """Average the lowest ceil(alpha * shots) sampled costs, counting repetitions.
+
+    See Barkoutsos et al., Improving Variational Quantum Optimization using
+    CVaR, Quantum 4, 256 (2020), https://doi.org/10.22331/q-2020-04-20-256.
+    For minimization the tail contains the best (lowest-cost) samples.
+    """
+    tail_size = ceil(alpha * sum(counts.values()))
+    remaining = tail_size
+    total = 0.0
+    for value, count in sorted((score(bits), count) for bits, count in counts.items()):
+        used = min(count, remaining)
+        total += used * value
+        remaining -= used
+        if remaining == 0:
+            break
+    return total / tail_size
 
 
 def _run_qaoa(
     cost_op: SparsePauliOp, depth: int, budget: int, seed: int, noisy: bool,
     initial_params: "list[float] | np.ndarray | None" = None,
+    objective: str = "mean",
+    *, score: Callable[[str], float] | None = None,
 ):
     """Optimize QAOA parameters for `cost_op`, then sample the optimized circuit.
 
-    Returns (counts, optimal_energy, optimal_params). Shared by the monolithic
-    and sequential paths.
+    Returns (counts, optimal_energy, optimal_params, optimizer_shots). Shared
+    by the monolithic and sequential paths. CVaR uses the supplied classical
+    bitstring scorer, which must evaluate the full split using cost().
 
     initial_params (OI-02): optional angles in circuit parameter order (beta,
     then gamma) to seed COBYLA from, instead of a random x0.
     """
+    _validate_objective(objective)
     circuit = QAOAAnsatz(cost_operator=cost_op, reps=depth)
-    estimator = StatevectorEstimator()
+    # Both optimization paths are noiseless; noisy=True affects final sampling
+    # only, just as it did before CVaR was introduced.
+    if objective == "mean":
+        estimator = StatevectorEstimator()
 
-    # Objective function for COBYLA
-    def cost_func(params):
-        energy = estimator.run(
-            [(circuit, cost_op, params)]
-        ).result()[0].data.evs
+        def cost_func(params):
+            energy = estimator.run(
+                [(circuit, cost_op, params)]
+            ).result()[0].data.evs
+            return float(energy)
+    else:
+        if score is None:
+            raise ValueError("cvar requires a bitstring cost scorer")
+        sampler = StatevectorSampler(default_shots=CVAR_SHOTS_PER_ITERATION, seed=seed)
+        measured = circuit.copy()
+        measured.measure_all()
 
-        return float(energy)
+        def cost_func(params):
+            bound = measured.assign_parameters(params)
+            counts = sampler.run([bound]).result()[0].data.meas.get_counts()
+            return _cvar(counts, score)
 
     if initial_params is None:
         rng = np.random.default_rng(seed)
@@ -205,12 +254,14 @@ def _run_qaoa(
         sampler = StatevectorSampler(default_shots=budget, seed=seed)
         counts = sampler.run([bound]).result()[0].data.meas.get_counts()
 
-    return counts, float(result.fun), result.x.tolist()
+    optimizer_shots = result.nfev * CVAR_SHOTS_PER_ITERATION if objective == "cvar" else 0
+    return counts, float(result.fun), result.x.tolist(), int(optimizer_shots)
 
 
 def qaoa_split(
     problem: dict, depth: int, budget: int, seed: int, noisy: bool = False,
     *, initial_params: "list[float] | np.ndarray | None" = None,
+    objective: str = "mean",
 ) -> dict:
     """Run QAOA on a simulator and return a result.
 
@@ -220,7 +271,7 @@ def qaoa_split(
     Args:
         problem: output of grid.loader.load_grid.
         depth: number of QAOA layers (p).
-        budget: number of circuit shots.
+        budget: number of final sampling shots (excludes CVaR optimizer shots).
         seed: random seed, stored in the result for reproducibility.
         noisy: routes sampling through a qiskit_aer.AerSimulator
             configured with a basic depolarizing + readout noise model
@@ -229,13 +280,18 @@ def qaoa_split(
             gamma). Only applies to the monolithic path: case30's sequential
             path re-partitions buses into fresh random blocks on every call,
             so there is no stable parameter shape to warm-start from.
+        objective: "mean" for exact mean energy, or "cvar" for the lowest-cost
+            CVAR_ALPHA fraction of CVAR_SHOTS_PER_ITERATION noiseless samples.
     """
+    _validate_objective(objective)
     if problem["n_buses"] > MAX_MONOLITHIC_QUBITS:
-        return qaoa_split_sequential(problem, depth, budget, seed, noisy=noisy)
+        return qaoa_split_sequential(problem, depth, budget, seed, noisy=noisy,
+                                     objective=objective)
 
     cost_op = build_grid_cost_operator(problem)
-    counts, energy, optimal_params = _run_qaoa(
-        cost_op, depth, budget, seed, noisy, initial_params
+    counts, energy, optimal_params, optimizer_shots = _run_qaoa(
+        cost_op, depth, budget, seed, noisy, initial_params,
+        objective=objective, score=lambda bits: cost(problem, _decode_split(bits)),
     )
 
     # Select the lowest-cost split, scored by baselines.cost.cost — the
@@ -243,7 +299,7 @@ def qaoa_split(
     best_split, best_cost = None, float("inf")
 
     for bitstring in counts:
-        z = [1 if b == "0" else -1 for b in reversed(bitstring)]
+        z = _decode_split(bitstring)
         c = cost(problem, z)
 
         if c < best_cost:
@@ -255,6 +311,10 @@ def qaoa_split(
         "cost": best_cost,
         "depth": depth,
         "budget": budget,
+        "objective": objective,
+        "cvar_alpha": CVAR_ALPHA if objective == "cvar" else None,
+        "optimizer_shots_per_iteration": CVAR_SHOTS_PER_ITERATION if objective == "cvar" else 0,
+        "optimizer_shots": optimizer_shots,
         "seed": seed,
         "optimal_energy": energy,
         "optimal_params": optimal_params,
@@ -334,6 +394,14 @@ def _regional_blocks(problem: dict, block_qubits: int, rng) -> List[List[int]]:
     return [order[k:k + size] for k in range(0, n, size)]
 
 
+def _apply_block_assignment(split: List[int], block: List[int], bitstring: str) -> List[int]:
+    """Decode a block measurement into a full split with other buses frozen."""
+    trial = split[:]
+    for bus, z in zip(block, _decode_split(bitstring)):
+        trial[bus] = z
+    return trial
+
+
 def qaoa_split_sequential(
     problem: dict,
     depth: int,
@@ -342,6 +410,7 @@ def qaoa_split_sequential(
     noisy: bool = False,
     block_qubits: int = DEFAULT_BLOCK_QUBITS,
     sweeps: int = DEFAULT_SWEEPS,
+    objective: str = "mean",
 ) -> dict:
     """Qubit-bounded sequential QAOA, in the spirit of SPLIT-Q (PRD 5.4).
 
@@ -352,11 +421,12 @@ def qaoa_split_sequential(
     the incumbent only if it lowers the cost. Every circuit has at most
     `block_qubits` qubits, whatever the grid size.
 
-    `budget` is the TOTAL shot count, split evenly over all sub-problems, so a
-    sequential run spends the same shots as a monolithic one.
-    `optimal_energy` is the QAOA expectation of the last sub-problem; because
-    block operators keep their constants, it is an expected global cost.
+    `budget` is the final sampling budget, split evenly over all sub-problems.
+    CVaR adds noiseless optimizer shots on every block, recorded separately.
+    `optimal_energy` is the last sub-problem's objective (mean energy or CVaR)
+    in global cost units, with all other buses frozen.
     """
+    _validate_objective(objective)
     rng = np.random.default_rng(seed)
     n = problem["n_buses"]
 
@@ -368,18 +438,21 @@ def qaoa_split_sequential(
 
     energy = float("nan")
     n_subproblems = 0
+    optimizer_shots = 0
     for _ in range(sweeps):
         for block in _regional_blocks(problem, block_qubits, rng):
             block_op = build_block_cost_operator(problem, block, split)
             sub_seed = int(rng.integers(2**31 - 1))
-            counts, energy, _ = _run_qaoa(block_op, depth, shots, sub_seed, noisy)
+            counts, energy, _, block_optimizer_shots = _run_qaoa(
+                block_op, depth, shots, sub_seed, noisy, objective=objective,
+                score=lambda bits: cost(problem, _apply_block_assignment(split, block, bits)),
+            )
+            optimizer_shots += block_optimizer_shots
             n_subproblems += 1
 
             base, improved = split, None
             for bitstring in counts:
-                trial = base[:]
-                for k, bus in enumerate(block):
-                    trial[bus] = 1 if bitstring[::-1][k] == "0" else -1
+                trial = _apply_block_assignment(base, block, bitstring)
                 c = cost(problem, trial)
                 if c < best_cost:
                     best_cost, improved = c, trial
@@ -391,6 +464,10 @@ def qaoa_split_sequential(
         "cost": best_cost,
         "depth": depth,
         "budget": budget,
+        "objective": objective,
+        "cvar_alpha": CVAR_ALPHA if objective == "cvar" else None,
+        "optimizer_shots_per_iteration": CVAR_SHOTS_PER_ITERATION if objective == "cvar" else 0,
+        "optimizer_shots": optimizer_shots,
         "seed": seed,
         "optimal_energy": energy,
         "noise": noisy,
