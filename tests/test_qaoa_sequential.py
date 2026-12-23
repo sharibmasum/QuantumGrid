@@ -6,6 +6,7 @@ from baselines.cost import cost
 from grid.loader import load_grid
 from quantum.qaoa import (
     MAX_MONOLITHIC_QUBITS,
+    CVAR_SHOTS_PER_ITERATION,
     _regional_blocks,
     build_block_cost_operator,
     qaoa_split,
@@ -78,3 +79,31 @@ def test_case14_still_uses_the_monolithic_circuit(case14):
     r = qaoa_split(case14, depth=1, budget=200, seed=0)
     assert r["mode"] == "monolithic"
     assert r["noise"] is False
+
+
+def test_sequential_cvar(case30):
+    result = qaoa_split_sequential(case30, depth=1, budget=300, seed=0,
+                                   block_qubits=6, sweeps=1, objective="cvar")
+    assert result["objective"] == "cvar"
+    assert len(result["split"]) == 30
+    assert set(result["split"]) == {-1, 1}
+    assert result["cost"] == cost(case30, result["split"])
+    assert result["optimizer_shots"] >= result["n_subproblems"] * CVAR_SHOTS_PER_ITERATION
+
+
+def test_sequential_rejects_invalid_objective(case30):
+    with pytest.raises(ValueError, match="objective"):
+        qaoa_split_sequential(case30, depth=1, budget=300, seed=0, objective="invalid")
+
+
+def test_case30_dispatches_cvar_objective(case30, monkeypatch):
+    from quantum import qaoa
+
+    def sequential(problem, depth, budget, seed, *, noisy, objective):
+        assert objective == "cvar"
+        return {"objective": objective, "mode": "sequential"}
+
+    monkeypatch.setattr(qaoa, "qaoa_split_sequential", sequential)
+    assert qaoa_split(case30, depth=1, budget=300, seed=0, objective="cvar") == {
+        "objective": "cvar", "mode": "sequential",
+    }

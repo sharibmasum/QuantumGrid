@@ -137,7 +137,8 @@ ACCURACY_EDGE = "accuracy edge found"
 SPEED_EDGE = "speed edge found"
 
 _FILENAME_TS = re.compile(r"_(\d{8}T\d{6})_")
-_CONFIG_FIELDS = ("method", "grid", "depth", "budget", "noise", "warm_start", "hardware")
+_CONFIG_FIELDS = ("method", "grid", "depth", "budget", "noise", "warm_start", "hardware",
+                  "objective")
 
 
 def normalize_record(raw: dict, source: str = "") -> dict:
@@ -145,7 +146,7 @@ def normalize_record(raw: dict, source: str = "") -> dict:
 
     Only fills in names and defaults; never changes a cost or a gap. Fields an
     older result file lacks become None, except `noise`/`warm_start`/`hardware`,
-    which default to False (PRD §9.2: files predating `noise` are noiseless).
+    which default to False, and `objective`, which defaults to "mean".
     """
     gap = raw.get("gap_to_optimal", raw.get("gap"))
     exact = raw.get("exact_cost")
@@ -162,6 +163,8 @@ def normalize_record(raw: dict, source: str = "") -> dict:
         "noise": bool(raw.get("noise", False)),
         "warm_start": bool(raw.get("warm_start", False)),
         "hardware": bool(raw.get("hardware", False)),
+        "objective": raw.get("objective", "mean"),
+        "optimizer_shots": raw.get("optimizer_shots"),
         "cost": float(raw["cost"]),
         "gap": None if gap is None else float(gap),
         "wall_clock_seconds": raw.get("wall_clock_seconds", raw.get("time_s")),
@@ -188,7 +191,7 @@ def load_results(results_dir=RESULTS_DIR) -> list[dict]:
 
 def summarize_results(records: list[dict]) -> list[dict]:
     """One row per configuration (method, grid, depth, budget, noise, warm_start,
-    hardware), keeping only the newest record for each seed.
+    hardware, objective), keeping only the newest record for each seed.
 
     A mean is None when any record in the group lacks that field, so a partial
     number is never reported as if it covered every seed.
@@ -249,6 +252,8 @@ def _describe(row):
     parts = [row["method"]]
     if row["depth"] is not None:
         parts.append(f"p={row['depth']}")
+    if row["method"] == "qaoa":
+        parts.append(f"objective={row['objective']}")
     parts.append(f"budget={row['budget']}")
     if row["warm_start"]:
         parts.append("warm-start")
@@ -333,7 +338,7 @@ def _gate_p2_1(rows):
         return NO_DATA, f"no best Phase 1 QAOA configuration on {grid} yet"
     noisy = [r for r in _powered(rows, "qaoa", grid, noise=True, hardware=False,
                                  depth=best["depth"], budget=best["budget"],
-                                 warm_start=best["warm_start"])
+                                 warm_start=best["warm_start"], objective=best["objective"])
              if r["mean_gap"] is not None]
     if not noisy:
         return NO_DATA, f"no noisy run with >= {MIN_SEEDS} seeds matching {_describe(best)}"
@@ -395,12 +400,21 @@ def _verdict(rows, grid, fair):
 
     edges, compared = [], []
     for q in qaoa:
+        # CVaR spends extra shots during optimization. Do not claim an edge
+        # against a baseline that only matches the final-sampling budget.
+        # Use the greatest total budget across the configuration's seeds.
+        comparison_budget = q["budget"]
+        if q["objective"] == "cvar":
+            optimizer_shots = [r["optimizer_shots"] for r in q["records"]]
+            if any(shots is None for shots in optimizer_shots):
+                continue
+            comparison_budget += max(optimizer_shots)
         # PRD §3: compare against every classical baseline at an equal-or-higher
         # budget (QAOA at an equal-or-lower budget), each with >= MIN_SEEDS seeds.
         baselines = {}
         for m in CLASSICAL_METHODS:
             ok = [r for r in _powered(rows, m, grid)
-                  if r["budget"] is not None and r["budget"] >= q["budget"]]
+                  if r["budget"] is not None and r["budget"] >= comparison_budget]
             if ok:
                 baselines[m] = min(ok, key=lambda r: r["mean_cost"])
         if len(baselines) < len(CLASSICAL_METHODS):
@@ -421,7 +435,7 @@ def _verdict(rows, grid, fair):
     if not compared:
         return {"verdict": NOT_ENOUGH_DATA, "grid": grid,
                 "reason": (f"not every classical method has >= {MIN_SEEDS} seeds on {grid} at a "
-                           "recorded budget >= QAOA's")}
+                           "recorded budget >= QAOA's total budget (including CVaR optimizer shots)")}
     # Report QAOA's best comparable configuration, not whichever was checked first.
     edges.sort(key=lambda e: (e[0] != ACCURACY_EDGE, e[1]["mean_cost"]))
     if not edges:

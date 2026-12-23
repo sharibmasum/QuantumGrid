@@ -2,8 +2,9 @@ import math
 
 import pytest
 
+from baselines.cost import cost
 from grid.loader import load_grid
-from quantum.qaoa import qaoa_split
+from quantum.qaoa import CVAR_ALPHA, CVAR_SHOTS_PER_ITERATION, qaoa_split
 
 
 @pytest.fixture(scope="module")
@@ -98,3 +99,32 @@ def test_qaoa_split_noisy(grid_problem):
     assert result["depth"] == 1
     assert result["budget"] == 1000
     assert result["seed"] == 42
+
+
+def test_cvar_and_mean_objectives(grid_problem):
+    kwargs = dict(depth=1, budget=1000, seed=0)
+    default = qaoa_split(grid_problem, **kwargs)
+    mean = qaoa_split(grid_problem, **kwargs, objective="mean")
+    cvar = qaoa_split(grid_problem, **kwargs, objective="cvar")
+    repeated = qaoa_split(grid_problem, **kwargs, objective="cvar")
+
+    assert default == mean
+    assert mean["objective"] == "mean"
+    assert mean["optimizer_shots"] == 0
+    assert cvar == repeated
+    assert cvar["objective"] == "cvar"
+    assert cvar["optimal_params"] != mean["optimal_params"]
+    assert math.isfinite(cvar["optimal_energy"])
+    assert len(cvar["split"]) == grid_problem["n_buses"]
+    assert set(cvar["split"]) == {-1, 1}
+    assert cvar["cost"] == cost(grid_problem, cvar["split"])
+    assert cvar["budget"] == kwargs["budget"]
+    assert cvar["cvar_alpha"] == CVAR_ALPHA
+    assert cvar["optimizer_shots_per_iteration"] == CVAR_SHOTS_PER_ITERATION
+    assert 0 < cvar["optimizer_shots"] <= 100 * CVAR_SHOTS_PER_ITERATION
+    assert cvar["optimizer_shots"] % CVAR_SHOTS_PER_ITERATION == 0
+
+
+def test_invalid_objective(grid_problem):
+    with pytest.raises(ValueError, match="objective"):
+        qaoa_split(grid_problem, depth=1, budget=100, seed=0, objective="invalid")

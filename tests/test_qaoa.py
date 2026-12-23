@@ -15,7 +15,29 @@ from quantum.qaoa import (
     run_qaoa_toy,
     build_grid_cost_operator,
     build_grid_qaoa_circuit,
+    _cvar,
+    _decode_split,
+    _apply_block_assignment,
 )
+
+
+def test_cvar_uses_lowest_cost_counts_and_partial_bucket():
+    # 12 shots: the lowest quarter contains two cost-1 shots and one cost-4 shot.
+    counts = {"11": 7, "01": 3, "10": 2}
+    scores = {"11": 100, "01": 4, "10": 1}
+    assert _cvar(counts, scores.__getitem__) == pytest.approx(2.0)
+    assert _cvar(counts, scores.__getitem__, alpha=1) == pytest.approx(714 / 12)
+
+
+def test_cvar_rounds_up_fractional_tail():
+    assert _cvar({"0": 1, "1": 4}, {"0": 3, "1": 5}.__getitem__) == 4
+
+
+def test_measurement_decoding_and_frozen_block_assignment():
+    assert _decode_split("011") == [-1, -1, 1]
+    original = [1, 1, -1, -1]
+    assert _apply_block_assignment(original, [1, 3], "01") == [1, -1, -1, 1]
+    assert original == [1, 1, -1, -1]
 
 
 def test_toy_graph_structure():
