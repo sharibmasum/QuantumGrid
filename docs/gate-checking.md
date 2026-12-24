@@ -58,6 +58,28 @@ check_gates(records=[...])    # or pass result dicts directly (the shape save_re
 - A configuration needs **at least 5 seeds** (PRD §3) before it counts toward any accuracy
   or speed decision.
 
+### Producing depth-sweep records (QUAN-32)
+
+Run the experiment CLI to save one gate-compatible JSON record per method, depth
+and seed as each step completes:
+
+```bash
+python scripts/run_experiment.py --grid case14 --all --depths 1-6 --seeds 0-4 --budget 2000
+python scripts/run_experiment.py --grid case14 --method qaoa --depths 1-6 --seeds 0-4 --budget 2000 --warm-start
+python baselines/benchmark.py --check-gates
+```
+
+The first command runs classical baselines and cold-start QAOA; the second adds
+the warm-start QAOA records. `--warm-start` uses a separate INTERP chain for each
+seed, with consecutive depths starting at p=1. The p=1 run is randomly initialized
+but is labelled `warm_start: true` as the first step of the warm-start sweep;
+subsequent depths reuse interpolated optimized angles. Classical records and cold
+QAOA records have `warm_start: false`. Warm starts are not supported by the
+sequential case30 solver.
+
+The aggregate records produced by `quantum/sweep.py` alone are still not individual
+gate-checker inputs. Use the experiment CLI above for P1-2 and P1-3 measurements.
+
 ## The gates
 
 | Gate | What is checked |
@@ -84,16 +106,16 @@ check_gates(records=[...])    # or pass result dicts directly (the shape save_re
 - **`not enough data yet`** whenever QAOA or any classical method lacks 5 seeds at a
   recorded budget (NFR-08).
 
-## Fields the checker needs that current result files don't record
+## Fields the checker needs
 
-These are why most gates read `NO DATA` today. The checker handles them as missing and
-never guesses.
+Older result files may omit these fields. The checker handles missing metrics and
+never guesses. The experiment CLI now supplies the Phase 1 fields listed below.
 
 | Field | Needed by | Written today? |
 |---|---|---|
-| `budget` on classical results | verdict (equal-budget rule) | No. Only QAOA results record it. |
-| `wall_clock_seconds` | P1-3, speed edge | No |
-| `noise` | P2-1 | No (defaults to `false`) |
-| `warm_start` | P1-2 | No (defaults to `false`; comes with OI-02) |
+| `budget` on classical results | verdict (equal-budget rule) | Yes, through the experiment CLI |
+| `wall_clock_seconds` | P1-3, speed edge | Yes, through the experiment CLI |
+| `noise` | P2-1 | Yes, the experiment CLI runs noiselessly |
+| `warm_start` | P1-2 | Yes, through the experiment CLI (`--warm-start` for QAOA) |
 | `hardware` | P2-4, speed edge | No (defaults to `false`; comes with FR-14) |
-| `timestamp` | picking the newest re-run | Taken from the filename |
+| `timestamp` | picking the newest re-run | Yes, through the experiment CLI; otherwise taken from the filename |
