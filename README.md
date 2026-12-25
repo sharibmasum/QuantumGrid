@@ -11,7 +11,7 @@ baselines/   the cost function, brute force, random, spectral, Kernighan-Lin, an
 quantum/     cost operator, QAOA circuit, optimizer loop, noise models
 app/         plots and the Streamlit dashboard
 scripts/     command-line runs, on the simulator and on hardware
-tests/       checks that run on every pull request
+tests/       run `pytest` before every merge
 results/     one JSON file per run
 docs/        the PRD and one doc per feature
 ```

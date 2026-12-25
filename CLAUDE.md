@@ -23,7 +23,7 @@ Read the **PRD** before starting any task and when in doubt about scope: [docs/P
 ## Coding Rules
 - **The cost function is sacred.** Any change to `baselines/cost.py` or to what feeds it (grid loading, graph weights) invalidates every number in the PRD's metrics table — flag this loudly to the user rather than editing it incidentally as part of an unrelated task.
 - Keep classical and quantum methods comparable: if you change how one method is scored, budgeted, or seeded, check whether the others need the same treatment so the benchmark stays apples-to-apples (see PRD §5's note on spectral/Kernighan-Lin being balance-unaware — that's a known, flagged unfairness, not a model to copy).
-- Don't add speculative features ahead of the roadmap in PRD §8. If something looks like it belongs on that roadmap but isn't there, mention it rather than building it.
+- Don't add speculative features ahead of the roadmap in PRD §12. If something looks like it belongs on that roadmap but isn't there, mention it rather than building it.
 - Reproducibility matters: methods take a seed, and results are persisted as JSON under `results/` with method/seed/budget in the filename (see existing files for the convention) — preserve that when touching the CLI, app, or benchmark harness.
 - Prefer simple, readable code over clever abstractions. Reuse the shared cost function, grid loader, and plotting code before adding new versions of them.
 - AC power flow, QAOA circuit construction, and the cost function are the places where silent correctness bugs would be worst — give them real care and tests. Don't invent elaborate error handling for CLI argument parsing or one-off scripts.
