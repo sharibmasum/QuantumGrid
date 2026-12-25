@@ -22,7 +22,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import streamlit as st  # noqa: E402
 from matplotlib.ticker import PercentFormatter  # noqa: E402
 
-from app.plots import plot_zone_map, save_result  # noqa: E402
+from app.plots import RESULTS_DIR, plot_zone_map, save_result  # noqa: E402
 from baselines.benchmark import verdict  # noqa: E402
 from baselines.cost import exact_best  # noqa: E402
 from grid.loader import load_grid  # noqa: E402
@@ -101,7 +101,7 @@ def show_recent_results():
     st.subheader("Recent saved results")
 
     result_files = []
-    for path in (REPO_ROOT / "results").glob("*.json"):
+    for path in RESULTS_DIR.glob("*.json"):
         try:
             result_files.append((path.stat().st_mtime_ns, path))
         except FileNotFoundError:
@@ -160,7 +160,7 @@ def show_verdict(grid_name):
     st.subheader("Quantum Advantage Verdict")
 
     result = verdict(
-        results_dir=REPO_ROOT / "results",
+        results_dir=RESULTS_DIR,
         grid=grid_name,
     )
 
