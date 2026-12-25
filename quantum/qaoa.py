@@ -153,6 +153,18 @@ DEFAULT_BLOCK_QUBITS = 10   # qubits per sub-circuit (well inside the validated 
 DEFAULT_SWEEPS = 2          # passes over all blocks
 
 
+def _angle_units(cost_op: SparsePauliOp, depth: int) -> np.ndarray:
+    """The natural size of each angle, in circuit parameter order (beta, then gamma).
+
+    Gamma multiplies the cost, so the bigger the costs, the smaller a useful gamma.
+    Its unit is 1 / (standard deviation of the cost over all splits), which for a
+    sum of Pauli-Z products is the root of the summed squares of the coefficients,
+    leaving out the constant (identity) term.
+    """
+    varying = cost_op.coeffs[cost_op.paulis.z.any(axis=1)].real
+    return np.concatenate((np.ones(depth), np.full(depth, 1 / np.linalg.norm(varying))))
+
+
 def _run_qaoa(
     cost_op: SparsePauliOp, depth: int, budget: int, seed: int, noisy: bool,
     initial_params: "list[float] | np.ndarray | None" = None,
@@ -164,14 +176,18 @@ def _run_qaoa(
 
     initial_params (OI-02): optional angles in circuit parameter order (beta,
     then gamma) to seed COBYLA from, instead of a random x0.
+
+    COBYLA works on angles divided by _angle_units(), so that all of them are
+    of order 1. Angles passed in and returned are the circuit's own.
     """
     circuit = QAOAAnsatz(cost_operator=cost_op, reps=depth)
+    units = _angle_units(cost_op, depth)
     estimator = StatevectorEstimator()
 
     # Objective function for COBYLA
-    def cost_func(params):
+    def cost_func(x):
         energy = estimator.run(
-            [(circuit, cost_op, params)]
+            [(circuit, cost_op, x * units)]
         ).result()[0].data.evs
 
         return float(energy)
@@ -183,6 +199,7 @@ def _run_qaoa(
         x0 = np.asarray(initial_params, dtype=float)
         if x0.shape != (circuit.num_parameters,) or not np.isfinite(x0).all():
             raise ValueError(f"initial_params must contain {circuit.num_parameters} finite angles")
+        x0 = x0 / units
 
     # Optimize parameters
     result = minimize(
@@ -193,7 +210,8 @@ def _run_qaoa(
     )
 
     # Bind optimized parameters and measure
-    bound = circuit.assign_parameters(result.x)
+    optimal_params = result.x * units
+    bound = circuit.assign_parameters(optimal_params)
     bound.measure_all()
 
     if noisy:
@@ -208,7 +226,7 @@ def _run_qaoa(
         sampler = StatevectorSampler(default_shots=budget, seed=seed)
         counts = sampler.run([bound]).result()[0].data.meas.get_counts()
 
-    return counts, float(result.fun), result.x.tolist()
+    return counts, float(result.fun), optimal_params.tolist()
 
 
 def qaoa_split(
