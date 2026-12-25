@@ -30,6 +30,8 @@ from quantum.qaoa import qaoa_split  # noqa: E402
 from quantum.sweep import run_sweep  # noqa: E402
 from scripts.run_experiment import ALL_METHODS, run_and_save_method  # noqa: E402
 
+MAX_DEPTH = 6  # FR-09's sweep range is p = 1..6
+
 
 @st.cache_data
 def exact_cost_for(grid_name: str) -> float:
@@ -203,7 +205,7 @@ method = st.sidebar.selectbox(
 )
 
 depth = (
-    st.sidebar.slider("QAOA depth", 1, 3, 1)
+    st.sidebar.slider("QAOA depth", 1, MAX_DEPTH, 1)
     if method in ("qaoa", "All methods")
     else None
 )
