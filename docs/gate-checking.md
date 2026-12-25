@@ -62,7 +62,7 @@ check_gates(records=[...])    # or pass result dicts directly (the shape save_re
 
 | Gate | What is checked |
 |---|---|
-| P1-1 fairness | On case14, every classical method's mean cost is within 100x of the exact optimum. Whether each method is actually scored through `cost()` is EW-03's regression test, not this check. |
+| P1-1 fairness | On case14, every classical method's mean cost is within 100x of the exact optimum, in every configuration with at least 5 seeds. Configurations with fewer seeds are ignored, so a stray run can't flip the gate. Whether each method is actually scored through `cost()` is EW-03's regression test, not this check. |
 | P1-2 accuracy | Warm-started (`warm_start: true`), noiseless QAOA on case14 has at least 5 seeds at every depth p=1..6. A pass means it was measured. The result goes into PRD §4.3. |
 | P1-3 speed | The best noiseless QAOA configuration on case14 and every classical method have wall-clock times (5+ seeds). Always labelled simulator time, never a speed claim (NFR-04). |
 | P1-4 visualization | `MANUAL`: has to be shown live in the dashboard. |

@@ -265,13 +265,14 @@ def _gate_p1_1(rows):
     grid = FAIRNESS_GRID
     worst = {}
     for m in CLASSICAL_METHODS:
-        ratios = [1 + r["mean_gap"] for r in rows
-                  if r["method"] == m and r["grid"] == grid and r["mean_gap"] is not None]
+        ratios = [1 + r["mean_gap"] for r in _powered(rows, m, grid)
+                  if r["mean_gap"] is not None]
         if ratios:
             worst[m] = max(ratios)
     missing = [m for m in CLASSICAL_METHODS if m not in worst]
     if missing:
-        return NO_DATA, f"no {grid} results with a gap for: {', '.join(missing)}"
+        return NO_DATA, (f"no {grid} results with a gap and >= {MIN_SEEDS} seeds for: "
+                         + ", ".join(missing))
     off = {m: x for m, x in worst.items() if x > MAX_FAIR_RATIO}
     note = " (that every method is scored by cost() itself is EW-03's test)"
     if off:
