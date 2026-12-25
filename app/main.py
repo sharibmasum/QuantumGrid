@@ -27,7 +27,6 @@ from baselines.benchmark import verdict  # noqa: E402
 from baselines.cost import exact_best  # noqa: E402
 from grid.loader import load_grid  # noqa: E402
 from quantum.qaoa import qaoa_split  # noqa: E402
-from quantum.sweep import run_sweep  # noqa: E402
 from scripts.run_experiment import ALL_METHODS, run_and_save_method  # noqa: E402
 
 MAX_DEPTH = 6  # FR-09's sweep range is p = 1..6
@@ -95,6 +94,26 @@ def render_depth_gap_chart(
         chart_area.pyplot(fig)
     finally:
         plt.close(fig)
+
+
+def run_qaoa_step(problem, depth, budget, seed, exact_cost, noisy=False) -> dict:
+    """Run QAOA once and return its result with the fields save_result() records."""
+    started = perf_counter()
+    result = qaoa_split(
+        problem, depth=depth, budget=int(budget), seed=int(seed), noisy=noisy,
+    )
+    elapsed = perf_counter() - started
+    gap = (result["cost"] - exact_cost) / abs(exact_cost)
+    return {
+        **result,
+        "method": "qaoa",
+        "grid": problem["name"],
+        "warm_start": False,
+        "exact_cost": exact_cost,
+        "gap": gap,
+        "gap_to_optimal": gap,
+        "wall_clock_seconds": elapsed,
+    }
 
 
 def text_or_dash(value) -> str:
@@ -359,28 +378,10 @@ with live_tab:
                         label=f"Running noiseless QAOA · seed {seed} · depth {sweep_depth}"
                     )
 
-                    depth_results = run_sweep(
-                        problem,
-                        depths=(sweep_depth,),
-                        budgets=(budget,),
-                        seeds=(seed,),
+                    noiseless_record = run_qaoa_step(
+                        problem, sweep_depth, budget, seed, exact_cost
                     )
-                    row = depth_results.iloc[0]
-                    gap = float(row["gap"])
-                    noiseless_record = {
-                        "method": "qaoa",
-                        "grid": grid_name,
-                        "depth": int(sweep_depth),
-                        "budget": int(budget),
-                        "seed": int(seed),
-                        "noise": False,
-                        "warm_start": False,
-                        "cost": float(row["cost"]),
-                        "exact_cost": float(exact_cost),
-                        "gap": gap,
-                        "gap_to_optimal": gap,
-                        "wall_clock_seconds": float(row["wall_clock_seconds"]),
-                    }
+                    gap = noiseless_record["gap"]
                     save_result(noiseless_record)
 
                     paired_records = [noiseless_record]
@@ -388,28 +389,13 @@ with live_tab:
                         status.update(
                             label=f"Running noisy QAOA · seed {seed} · depth {sweep_depth}"
                         )
-                        started = perf_counter()
-                        noisy_result = qaoa_split(
-                            problem,
-                            depth=sweep_depth,
-                            budget=budget,
-                            seed=seed,
+                        noisy_record = run_qaoa_step(
+                            problem, sweep_depth, budget, seed, exact_cost,
                             noisy=True,
                         )
-                        elapsed = perf_counter() - started
-                        noisy_cost = float(noisy_result["cost"])
-                        noisy_gap = (noisy_cost - exact_cost) / abs(exact_cost)
-                        noisy_record = {
-                            **noiseless_record,
-                            "noise": True,
-                            "cost": noisy_cost,
-                            "gap": float(noisy_gap),
-                            "gap_to_optimal": float(noisy_gap),
-                            "wall_clock_seconds": elapsed,
-                        }
                         save_result(noisy_record)
                         paired_records.append(noisy_record)
-                        noisy_gaps[sweep_depth] = noisy_gap
+                        noisy_gaps[sweep_depth] = noisy_record["gap"]
 
                     # Publish both points together for each completed comparison.
                     qaoa_gaps[sweep_depth] = gap
