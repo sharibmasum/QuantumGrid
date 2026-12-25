@@ -97,3 +97,10 @@ never guesses.
 | `warm_start` | P1-2 | No (defaults to `false`; comes with OI-02) |
 | `hardware` | P2-4, speed edge | No (defaults to `false`; comes with FR-14) |
 | `timestamp` | picking the newest re-run | Taken from the filename |
+
+## Tests
+
+[`tests/test_gate_checking.py`](../tests/test_gate_checking.py) covers the rules above with
+in-memory records, so it never reads `results/`: 4 seeds read `NO DATA` and 5 don't, a stray
+1-seed run can't flip Gate P1-1, unfair baselines block an edge, only hardware time can give
+a speed edge, and the newest run of a seed wins.
