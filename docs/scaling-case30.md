@@ -3,8 +3,8 @@
 QUAN-39, QUAN-40, QUAN-41 · PRD §7 FR-12, Gates P2-2 and P2-3
 
 **Result: QAOA runs on case30 and gives valid splits, but it has no advantage there.** Two
-classical methods beat it clearly, and swapping its quantum samples for coin flips gives the
-same cost.
+classical methods beat it clearly. The quantum circuit does better than coin flips, but not by
+nearly enough to catch them.
 
 ## How it runs
 
@@ -31,31 +31,30 @@ buses, which is the worst case for that method.
 ## The comparison (Gate P2-3)
 
 case30, budget 2,000 for every method, seeds 0–19, run 2026-12-25. Lower cost is better.
-Times are **simulator** time with four runs sharing one laptop, so read them as rough sizes.
+Times are **simulator** time with five runs sharing one laptop, so read them as rough sizes.
 
 | Method | Mean cost | Std. dev. | Mean time |
 |---|---:|---:|---:|
 | Spectral (balance-aware) | **30.98** | 0.00 | <0.01 s |
 | Kernighan-Lin (balance-aware) | 45.13 | 19.89 | <0.01 s |
-| Random search | 98.92 | 12.03 | 0.44 s |
+| Random search | 98.92 | 12.03 | 0.26 s |
 | Simulated annealing | 109.38 | 18.59 | 0.03 s |
 
 | QAOA depth | Noiseless cost | Std. dev. | Time | Noisy cost | Std. dev. | Time |
 |---|---:|---:|---:|---:|---:|---:|
-| p=1 | 76.17 | 22.35 | 0.85 s | 72.71 | 19.71 | 2.18 s |
-| p=2 | **72.16** | 19.48 | 2.53 s | 73.22 | 18.79 | 4.57 s |
-| p=3 | 74.58 | 17.07 | 4.14 s | **71.15** | 15.39 | 9.49 s |
-| p=4 | 80.02 | 16.12 | 4.38 s | 74.65 | 20.37 | 7.22 s |
-| p=5 | 74.28 | 20.03 | 7.78 s | 72.80 | 18.55 | 11.65 s |
-| p=6 | 79.33 | 19.07 | 11.01 s | 71.45 | 25.27 | 18.38 s |
+| p=1 | **66.42** | 20.14 | 1.43 s | 74.90 | 22.02 | 2.77 s |
+| p=2 | 70.38 | 17.28 | 3.29 s | 73.82 | 17.60 | 4.89 s |
+| p=3 | 68.57 | 20.16 | 4.12 s | 69.74 | 20.10 | 6.18 s |
+| p=4 | 70.66 | 20.40 | 4.94 s | 74.64 | 19.74 | 7.92 s |
+| p=5 | 73.08 | 21.43 | 6.33 s | 74.43 | 19.05 | 9.75 s |
+| p=6 | 69.23 | 14.57 | 6.86 s | **67.94** | 16.12 | 10.87 s |
 
 **Verdict from `--check-gates --grid case30`: `no advantage found`.** Going deeper doesn't help.
-Noise makes no clear difference either; [noise-model.md](noise-model.md) explains why a noisy
-run can look slightly better.
+Noise makes the shallow circuits worse (by 8.5 at p=1 and 3.4 at p=2) and has no clear effect deeper.
 
 ## Why QAOA beats random search here, and why that isn't an advantage
 
-QAOA's 72–80 is well below random search's 99. But the two don't search the same way: QAOA
+QAOA's 66–73 is well below random search's 99. But the two don't search the same way: QAOA
 improves the split block by block, while random search guesses all 30 buses at once.
 
 To separate the two effects, we kept the block search and replaced the quantum samples with
@@ -63,16 +62,20 @@ uniform random bits:
 
 | Block search using | Mean cost | Std. dev. |
 |---|---:|---:|
-| QAOA samples, best noiseless depth (p=2) | 72.16 | 19.48 |
+| QAOA samples, best noiseless depth (p=1) | 66.42 | 20.14 |
 | **Coin flips** | **75.30** | 16.72 |
 
-The paired difference is −3.1, with a 95% bootstrap interval of −11.1 to +4.3. The interval
-includes zero at every other depth too, with and without noise. **The improvement over random
-search comes from the block search, not from the quantum circuit.** With 333 shots for only
-1,024 possible block answers, guessing already covers much of the space.
+**Most of the improvement over random search comes from the block search, but the circuit adds some.**
+We checked p=1 again on 20 new seeds (1000–1019), chosen before the run: 68.97 for QAOA against 79.16
+for coin flips. The paired difference is −10.2, with a 95% bootstrap interval of −16.8 to −4.4. That is
+still more than twice spectral's 30.98.
 
-This is about QAOA as we run it today. Its angles start far too large for our cost values, so the
-optimizer barely improves on random sampling (PRD §4.3). A well-tuned circuit might do better.
+Two limits on that result. With 333 shots for only 1,024 possible block answers, guessing already covers
+much of the space, so this is an easy test. And the shot budget doesn't count the optimizer's own
+circuit evaluations, up to 100 per block, which coin flips don't need.
+
+Before 2026-12-25 QAOA's angles were badly scaled and the circuit did no better than coin flips here
+(PRD §4.3).
 
 ## Reproducing it
 
@@ -81,7 +84,7 @@ python scripts/run_experiment.py --grid case30 --all --depths 1-6 --seeds 0-19 -
 python baselines/benchmark.py --check-gates --grid case30
 ```
 
-It took about 7 minutes with four processes, five seeds each. The coin-flip control:
+It took a few minutes with five processes. The coin-flip control:
 
 ```python
 import collections

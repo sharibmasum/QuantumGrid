@@ -17,7 +17,7 @@ Version 2.2, Nov 26, 2026. This replaces PRD v2.1 (Nov 25) — no scope change; 
 - **On accuracy:** Goemans-Williamson's (GW) semidefinite-programming algorithm gives a worst-case MaxCut approximation ratio of 0.878, which is provably optimal among polynomial-time algorithms under the Unique Games Conjecture. QAOA's own worst-case guarantees are lower — 0.6924 at depth `p=1`, rising to 0.7559 at `p=2` and 0.7924 at `p=3` on 3-regular graphs — so low-depth QAOA does **not** beat GW's worst-case guarantee ([Farhi, Goldstone & Gutmann](https://arxiv.org/pdf/1811.08419); extensions summarized in [MAXCUT QAOA performance guarantees for p>1](https://arxiv.org/pdf/2010.11209)). Average-case and fixed-angle studies are friendlier to QAOA — one 2025 *Quantum* paper finds fixed-angle QAOA beats GW on average on random regular graphs and can surpass it at `p≥4` in the large-graph limit ([Missing Puzzle Pieces in the Performance Landscape of QAOA](https://quantum-journal.org/papers/q-2025-10-22-1892/)) — but a 2026 black-box, per-shot benchmark found default-parameter QAOA statistically unlikely to beat GW within a practical shot budget ([Per-Shot Evaluation of QAOA on Max-Cut](https://arxiv.org/pdf/2604.08367)).
 - **On speed:** a study benchmarking QAOA against Gurobi and MQLib on 3-regular graphs found QAOA can only be *competitive* in time-to-solution with roughly 100 qubits, sub-100 μs execution, and circuit depth `p≥6` — and that QAOA's solution quality does not improve with graph size for `p` up to 11 ([cited in the same benchmarking literature](https://arxiv.org/pdf/2505.24191)). Noise makes this worse, not better: a 2025 *Physical Review A* study found the noise level at which QAOA-style optimization still succeeds shrinks **exponentially** as problem size grows, a steeper barrier than barren plateaus alone ([Bärligea, Poggel & Lorenz](https://journals.aps.org/pra/abstract/10.1103/rgyh-8xw8)).
 - **On grid partitioning specifically:** the handful of papers that apply quantum methods to power-system islanding or partitioning ([REGRID-QAOA](https://arxiv.org/pdf/2606.15083), [SPLIT-Q](https://arxiv.org/pdf/2608.12711), distributed QAOA on the 1,710-edge PEGASE-1354 case) report *solution-quality* gains in narrow regimes, explicitly caveat that this is not proof of classical intractability, and run into qubit-count and embedding limits (current D-Wave QPUs cap QUBO-embedded grid partitioning under ~200 buses — [Jülich, PESGM 2026](https://index.mirasmart.com/PESGM2026/PDFfiles/PESGM2026-000553.pdf)). An E.ON/LMU study on grid community detection found directly running D-Wave annealing hardware gives *inferior* partitioning quality to classical methods ([arXiv:2407.06773](https://www.arxiv.org/pdf/2407.06773)).
-- **The honest consensus, as of this literature pass:** no paper found demonstrates a proven, practical quantum speed or accuracy advantage over classical heuristics for graph-bisection-shaped problems at qubit counts anyone can actually run today. A 2025 preprint on noisy variational optimization states this plainly: *"no practically relevant quantum advantage has been demonstrated in quantum optimization yet."* This project's own case14 benchmark (§4.3) — QAOA tying with random search from `p=1` to `p=6` — doesn't change that picture. **But it isn't independent support for it either, because our QAOA's angles are barely optimized (§4.3).**
+- **The honest consensus, as of this literature pass:** no paper found demonstrates a proven, practical quantum speed or accuracy advantage over classical heuristics for graph-bisection-shaped problems at qubit counts anyone can actually run today. A 2025 preprint on noisy variational optimization states this plainly: *"no practically relevant quantum advantage has been demonstrated in quantum optimization yet."* This project's own benchmark (§4.3) doesn't change that picture: on case14 QAOA beats the classical heuristics per final sample, but only with tuning work that the budget doesn't count, and on case30 two of them clearly beat it.
 
 **What QuantumGrid is, in plain terms:** a rigorous, reproducible benchmark rig that lets the quantum-advantage question be asked and answered honestly on a real grid-partitioning problem, as circuit depth, qubit count, and noise realism scale — not a demo built to make QAOA look good. See §5 for the full literature review this PRD is built on, and §12's gates for what would have to be true, concretely, before this project could honestly claim an advantage.
 
@@ -57,7 +57,7 @@ Version 2.2, Nov 26, 2026. This replaces PRD v2.1 (Nov 25) — no scope change; 
 | What "advantage" means here | An advantage claim requires either (a) a **lower mean cost** at an **equal-or-lower optimization budget**, reproduced across ≥5 seeds, against every *balance-aware* classical baseline — or (b) an equal mean cost at **meaningfully lower wall-clock**, same conditions. A single seed, a single grid size, or a comparison against an unfair/balance-unaware baseline does not count. | Mirrors how the literature's strongest claims (§1, §5) are consistently qualified by baseline choice, instance distribution, and parameter tuning — this project commits in advance to not making that same mistake. |
 | Classical baselines must be fixed first | **Done (FR-08).** Spectral and Kernighan-Lin used to be balance-unaware and landed 100x–500x off the true optimum on *this* objective — a benchmark-harness bug, not evidence QAOA was ahead. No accuracy claim may go back to those versions. | An "advantage" measured against a broken baseline is not an advantage; the Roadmap (§12) gates Phase 1 on this fix. |
 | Simulator vs. hardware | Stay on classical simulators (statevector, eventually tensor-network) until case30 is viable; a real-hardware run is a deliberate, late, stretch milestone, not a demo prerequisite. | Simulator wall-clock does not predict hardware wall-clock or noise behavior (§1); claiming a hardware-relevant number from a simulator run would be dishonest. |
-| Scope of the bet | The core bet — that QAOA can match or beat classical heuristics as circuit width/depth scale — is explicitly **not yet proven**, in this project or in the published literature (§5). This PRD's job is to measure that honestly, not to assume the answer. | Matches this project's own current result (no reliable QAOA edge on case14 or case30) and the broader literature's consensus (§1, §5). |
+| Scope of the bet | The core bet — that QAOA can match or beat classical heuristics as circuit width/depth scale — is explicitly **not yet proven**, in this project or in the published literature (§5). This PRD's job is to measure that honestly, not to assume the answer. | Matches this project's own current result (better per final sample on case14, clearly behind on case30, no advantage under the rule above) and the broader literature's consensus (§1, §5). |
 | Citation discipline | Any claim in `docs/`, a PR description, or a Jira ticket that QAOA has "an advantage," "an edge," or "beats" a classical method must cite the specific primary source and state whether it is a worst-case, average-case, or single-instance result. | The literature review in §5 exists because these distinctions are exactly where sloppy claims happen; the discipline has to be enforced by convention since nothing in the code catches it. |
 
 ---
@@ -85,79 +85,80 @@ A shared, versioned cost function (`baselines/cost.py`) scores every method iden
 
 *Last updated 2026-12-25.*
 
-**Bottom line: no advantage shown on case14 or case30, on accuracy or speed. But QAOA has not had a fair chance yet: its angles are barely being optimized (see below), so these numbers say more about our optimizer than about QAOA.**
+**Bottom line: no quantum advantage yet, but QAOA now clearly works.** On case14 it beats every classical method when each gets 2,000 samples. That doesn't meet §3's rule, because the samples don't include the work of tuning the circuit, and it is one grid. On case30, spectral and Kernighan-Lin still win clearly. There is no speed edge on either.
+
+These numbers replace all earlier ones: two bugs in `quantum/qaoa.py` were fixed on 2026-12-25 (see below).
 
 #### case14 (Gates P1-1 to P1-3, P2-1)
 
-IEEE **case14** (14 buses, 20 branches), 20 seeds (0–19), budget 2,000 for every method, exact optimum by brute force (`cost = 134.04`), run 2026-12-25. `gap` is the relative distance from the optimum; lower is better. All times are simulator time, with several runs sharing one laptop.
+IEEE **case14** (14 buses, 20 branches), 20 seeds (0–19), budget 2,000 for every method, exact optimum by brute force (`cost = 134.04`), run 2026-12-25. `gap` is the relative distance from the optimum; lower is better. All times are simulator time, with five runs sharing one laptop. A warm-started run also needs the runs at every smaller depth, which its time leaves out.
 
 | Method | Mean gap | Std. dev. | Mean cost | Mean wall-clock / run |
 |---|---:|---:|---:|---:|
-| QAOA, random start, noisy, p=2 † | 6.7% | 7.9 | 143.08 | 35 s |
-| Random search | 8.3% | 9.1 | 145.17 | 0.28 s |
-| QAOA, warm start, noiseless, best depth (p=2) | 8.6% | 9.5 | 145.61 | 1.24 s |
-| QAOA, random start, noiseless, best depth (p=2) | 9.2% | 7.8 | 146.34 | 1.77 s |
-| QAOA, random start, noisy, p=4 † | 8.5% | 10.4 | 145.38 | 56 s |
+| QAOA, warm start, noiseless, best depth (p=5) | **0.5%** | 2.1 | 134.67 | 4.40 s |
+| QAOA, random start, noiseless, best depth (p=3) | 3.5% | 6.8 | 138.74 | 2.90 s |
+| QAOA, random start, noisy, best depth (p=1) | 3.7% | 5.4 | 139.07 | 16.7 s |
+| Random search | 8.3% | 9.1 | 145.17 | 0.12 s |
 | Spectral (balance-aware) | 23.2% | 0.0 | 165.09 | <0.01 s |
 | Kernighan-Lin (balance-aware) | 72.0% | 47.8 | 230.59 | <0.01 s |
 | Simulated annealing | 98.6% | 157.2 | 266.17 | 0.02 s |
 
-† Noisy runs use widely spaced seeds (100,000, 200,000 and so on; 20 for p=2 and 40 for p=4), for the reason given below.
-
-Mean gap at each depth, noiseless, same 20 seeds and budget:
+Mean gap at each depth, same 20 seeds and budget:
 
 | QAOA | p=1 | p=2 | p=3 | p=4 | p=5 | p=6 |
 |---|---:|---:|---:|---:|---:|---:|
-| Random start | 14.0% | 9.2% | 10.9% | 15.4% | 12.0% | 11.5% |
-| Warm start | 14.0% | 8.6% | 10.0% | 12.6% | 10.3% | 11.3% |
+| Warm start, noiseless | 4.0% | 1.3% | 0.9% | 1.4% | 0.5% | 0.9% |
+| Random start, noiseless | 4.0% | 6.4% | 3.5% | 6.9% | 6.8% | 15.3% |
+| Random start, noisy | 3.7% | 6.3% | 6.6% | 8.2% | 9.5% | 12.2% |
 
-**What the numbers support:**
-1. **Accuracy: a tie with random guessing.** No QAOA setting reliably beats random search.
-2. **Depth and warm starts: no clear effect.** The literature's `p≥4`–`6` crossover (§5.1) does not appear. At every depth, the interval for warm minus random start includes zero.
-3. **Speed: no edge.** QAOA takes longer than every classical method. This is simulator time, so it says nothing about real hardware (§5.2).
-4. **Noise: no clear effect.** With independent seeds, noisy p=2 averages 6.7% and noisy p=4 averages 8.5%. Neither is reliably different from random search's 8.4% over 300 seeds.
+**Checked on new seeds.** The best of 18 settings always looks better than it is. So we decided before the run to repeat the winner on 100 seeds that had never been used (1000–1099):
 
-#### Known problem 1: noisy case14 runs with nearby seeds repeat each other
+| 100 new seeds, budget 2,000 | Mean gap | Std. dev. | Found the exact optimum |
+|---|---:|---:|---:|
+| QAOA, warm start, noiseless, p=5 | **1.4%** | 3.4 | 69 of 100 |
+| Random search | 8.4% | 8.7 | 20 of 100 |
 
-The noisy simulator gives shot number `i` the seed `seed + i`. Two runs with seeds 20 and 21 and the same angles therefore share 599 of 600 shots. Real runs also differ in their angles, and then still share about a fifth of their shots. So seeds 0–19 look like 20 independent runs but aren't, and their average can be far off in the same direction.
+The difference holds: −7.1 points against random search over 300 other seeds (100–399), with a 95% interval of −8.3 to −5.9.
 
-**This makes `--check-gates` print `accuracy edge found` for noisy p=4 on seeds 0–19. That verdict is wrong.** On seeds 0–59 noisy p=4 appears to beat random search by about 3.5 points. With 40 independent seeds it averages 8.5%, against 8.4% for random search over 300 seeds: a difference of 0.0 points, with a 95% interval of −3.2 to +3.4.
+**Why this isn't an advantage under §3:**
+1. **The optimization budget isn't equal.** Only the final 2,000 samples are counted. To choose its angles, warm-started p=5 also uses up to 500 exact evaluations of the average cost (100 per depth). A real device would need many samples for each one.
+2. **More guessing does the same job.** On case14, about 8,000 random guesses give the same 1.4% gap. There are only 8,192 different splits.
+3. **It is one grid.** §3 doesn't accept a single grid size, and case30 goes the other way.
 
-Until `quantum/qaoa.py` spreads the seed, space noisy case14 seeds at least 2,000 (the budget) apart. Noiseless runs use a different sampler and case30 draws a new random seed for every block; both were checked and are not affected.
+`--check-gates` prints `accuracy edge found` for case14, because it compares the recorded budget (final samples) on one grid. It checks neither the tuning work nor the second grid. **Read it as "better per final sample on case14", not as a quantum advantage.**
 
-#### Known problem 2: QAOA's angles are barely optimized
+**What else the numbers support:**
+- **Depth helps only with warm starts.** The warm p=5 gap is below the warm p=1 gap on the new seeds too (1.4% against 4.4%). From random starts, p=6 is the worst depth. Most of the gain arrives by p=3, so this isn't the `p≥4` crossover from the literature (§5.1), which is about beating a different algorithm on large graphs.
+- **Noise: no clear effect at any depth.** Every interval for noisy minus noiseless includes zero over 20 seeds. Tuning is noiseless in both, so this only tests the final sampling.
+- **Speed: no edge.** QAOA takes longer than every classical method. This is simulator time, so it says nothing about real hardware (§5.2).
 
-Costs on case14 run from 134 to about 67,000, mostly from the squared balance term. QAOA multiplies the cost by its angle `γ`, so useful values of `γ` are tiny, near 0.00005. `quantum/qaoa.py` starts `γ` at random between 0 and π, tens of thousands of times too large, and COBYLA's 100 steps rarely recover from there.
+#### The two bugs, fixed on 2026-12-25
 
-| case14 | Average cost of one sample |
-|---|---:|
-| Uniform random splits | 13,549 |
-| Our optimized QAOA, p=1 (mean of 20 seeds) | 13,479 |
-| Our optimized QAOA, p=6 (mean of 20 seeds) | 12,926 |
-| The same p=1 circuit at β=1.31, γ=0.0000518 | **5,053** |
+**The angles were badly scaled.** Costs on case14 run from 134 to about 67,000, and QAOA multiplies the cost by its angle `γ`. Useful values are near 0.00005, but the optimizer started `γ` between 0 and π and rarely recovered. `γ` is now measured in units of 1 / (standard deviation of the cost over all splits), which is computed from the cost operator without solving anything. The starting range, optimizer and its 100-step limit are unchanged.
 
-At p=1, 7 of the 20 optimized runs ended up *worse* than uniform guessing. That explains the tie with random search above, and the coin-flip result on case30 below.
+| Average cost of one sample, case14, 20 seeds | Before | After |
+|---|---:|---:|
+| Uniform random splits | 13,549 | 13,549 |
+| QAOA, random start, p=1 | 13,479 | **7,068** |
+| QAOA, random start, p=6 | 12,926 | **8,486** |
 
-With those better angles, the best of 2,000 samples has a mean gap of **4.5%**, against 8.4% for random search (300 seeds each, noiseless). **This is a lead, not a result:** the angles came from a grid of 1,000 exact evaluations on this same grid, which the budget doesn't count. Fixing how angles are scaled, for example by normalizing the cost operator, should come before any further conclusion about QAOA here, including a hardware run.
+**Noisy runs with nearby seeds shared shots.** The noisy simulator gives shot number `i` the seed `seed + i`, so runs with seeds 0, 1, 2 reused many of the same shots. This once produced a false edge for noisy p=4 on case14, which disappeared with independent seeds. The seed is now spread out first. Noiseless and case30 runs were never affected. `tests/test_qaoa_angles_and_seeds.py` covers both fixes.
+
+**Result files saved before this fix aren't comparable with new ones.** Move them out of `results/` before reading a verdict.
 
 #### Five seeds are too few
 
-Best-of-2,000 results vary a lot from seed to seed. Random search over 300 other seeds (100–399) averages 8.4%, but the mean of any 5 of them lands between 2% and 17% (95% range). Two examples:
-- On seeds 0–4 alone, warm-started p=3 averages 2.7% against random search's 5.3%, which §3's rule would accept as an edge. Over 20 seeds it averages 10.0%.
-- An earlier 5-seed run found an edge for noiseless p=6, 4.85% against 5.35% ([PR #39](https://github.com/sharibmasum/QuantumGrid/pull/39)). This run gives 9.2% on the same five seeds, and 11.5% on all 20.
-
-§3 asks for at least 5 seeds and doesn't ask for an interval. Until that changes, check any edge on new seeds before reporting it.
+Best-of-2,000 results vary a lot from seed to seed. Random search over 300 seeds (100–399) averages 8.4%, but the mean of any 5 of them lands between 2% and 17% (95% range). An earlier 5-seed run found an edge for noiseless p=6 ([PR #39](https://github.com/sharibmasum/QuantumGrid/pull/39)); before the fix, that edge was gone over 20 seeds. §3 asks for at least 5 seeds and doesn't ask for an interval. Until that changes, check any edge on new seeds before reporting it.
 
 **Reproduce it:**
 
 ```bash
-python scripts/run_experiment.py --grid case14 --all --depths 1-6 --seeds 0-19 --budget 2000
-python scripts/run_experiment.py --grid case14 --method qaoa --depth 4 --seeds 100000,200000,300000 --budget 2000 --with-noise   # continue to 4000000
-python quantum/sweep.py --depths 1-6 --budget 2000 --seed 0 --warm-start   # repeat for seeds 1 to 19
+python scripts/run_experiment.py --grid case14 --all --depths 1-6 --seeds 0-19 --budget 2000 --with-noise
+python quantum/sweep.py --depths 1-6 --budget 2000 --seed 0 --warm-start   # repeat for seeds 1 to 19, then 1000 to 1099
 python baselines/benchmark.py --check-gates
 ```
 
-**Gates on this data:** P1-1 and P1-3 pass. P2-1 passes too, because the checker can't tell that nearby noisy seeds overlap. P1-2 reads `NO DATA`, although the warm sweep was measured: `sweep.py` saves one summary file per sweep, and the gate checker reads one file per run. [PR #39](https://github.com/sharibmasum/QuantumGrid/pull/39) adds that. P1-4 needs a live demonstration, and P2-4 needs a hardware run.
+**Gates on this data:** P1-1, P1-3 and P2-1 pass. P1-2 reads `NO DATA`, although the warm sweep was measured: `sweep.py` saves one summary file per sweep, and the gate checker reads one file per run. [PR #39](https://github.com/sharibmasum/QuantumGrid/pull/39) adds that. P1-4 needs a live demonstration, and P2-4 needs a hardware run.
 
 #### case30 (Gate P2-3)
 
@@ -167,12 +168,12 @@ IEEE **case30** (30 buses), 20 seeds (0–19), budget 2,000 for every method, ru
 |---|---:|---:|---:|
 | Spectral (balance-aware) | **30.98** | 0.00 | <0.01 s |
 | Kernighan-Lin (balance-aware) | 45.13 | 19.89 | <0.01 s |
-| QAOA, noisy, best depth (p=3) | 71.15 | 15.39 | 9.49 s |
-| QAOA, noiseless, best depth (p=2) | 72.16 | 19.48 | 2.53 s |
-| Random search | 98.92 | 12.03 | 0.44 s |
+| QAOA, noiseless, best depth (p=1) | 66.42 | 20.14 | 1.43 s |
+| QAOA, noisy, best depth (p=6) | 67.94 | 16.12 | 10.87 s |
+| Random search | 98.92 | 12.03 | 0.26 s |
 | Simulated annealing | 109.38 | 18.59 | 0.03 s |
 
-**Verdict on case30: neither an accuracy edge nor a speed edge.** Spectral and Kernighan-Lin both beat QAOA at every depth from 1 to 6, with and without noise. QAOA does beat random search, but not because of the quantum circuit: replacing its samples with coin flips inside the same block search gives a mean cost of 75.30, statistically the same. The badly scaled angles described above affect these runs too, so this doesn't show that a well-tuned circuit would do no better. QAOA here used mean-energy optimization; the CVaR objective (FR-10) hasn't been tried on case30. All depths, the control and the commands are in [scaling-case30.md](scaling-case30.md).
+**Verdict on case30: neither an accuracy edge nor a speed edge.** Spectral and Kernighan-Lin both beat QAOA at every depth from 1 to 6, with and without noise. QAOA does beat random search, mostly because it solves the grid block by block: coin flips in the same block search already reach 75.30. Since the angle fix the circuit adds something of its own. On 20 new seeds (1000–1019), p=1 averages 68.97 against 79.16 for coin flips, a difference of −10.2 with a 95% interval of −16.8 to −4.4. That is still more than twice spectral's cost. QAOA here used mean-energy optimization; the CVaR objective (FR-10) hasn't been tried on case30. All depths, the control and the commands are in [scaling-case30.md](scaling-case30.md).
 
 ---
 
@@ -185,7 +186,7 @@ This section exists so that §1's claims and §3's "what counts as advantage" ru
 - **Worst case favors classical.** GW's SDP-based algorithm guarantees a 0.878 approximation ratio for MaxCut on *any* graph, and is provably optimal among poly-time algorithms under the Unique Games Conjecture. QAOA's proven worst-case guarantees on 3-regular graphs are lower at low depth: 0.6924 at `p=1`, 0.7559 at `p=2`, 0.7924 at `p=3` ([Farhi, Goldstone & Gutmann, original QAOA analysis](https://arxiv.org/pdf/1811.08419); extended bounds in [MAXCUT QAOA performance guarantees for p>1](https://arxiv.org/pdf/2010.11209)). `p=2` QAOA (0.7559) does not reach GW's guarantee (0.8786 in some extended formulations) — a cited conclusion in that literature.
 - **Average case is friendlier, at higher depth.** A 2025 *Quantum* paper reports fixed-angle QAOA beating GW on average on random regular graphs, and crossing GW for MaxCut at `p≥4` in the large-graph limit — while also noting a classical poly-time algorithm that beats QAOA in many cases ([Missing Puzzle Pieces in the Performance Landscape of QAOA](https://quantum-journal.org/papers/q-2025-10-22-1892/)). Warm-started QAOA variants have shown they can out-perform GW on specific instances at `p≥2` ([Warm-Started QAOA with Custom Mixers](https://arxiv.org/pdf/2112.11354)) — a single-instance result, not a worst-case or distributional claim.
 - **Skeptical, hardware-realistic benchmarks.** A 2026 black-box, per-shot evaluation found default-parameter QAOA statistically unlikely to beat even GW's *expected* performance within a practical shot budget, while noting this doesn't rule out advantage for a better-tuned implementation ([Per-Shot Evaluation of QAOA on Max-Cut](https://arxiv.org/pdf/2604.08367)).
-- **Reading for this project:** the favorable accuracy results all require `p≥4`, often warm starts, and tuned (not default) parameters. This project has now run `p=1`–`6` with warm starts on case14 and case14 only, and no reliable edge appeared (§4.3). That isn't a test of these papers: the angles here were not well tuned, and they average over many random MaxCut graphs, while §4.3 is a single instance with a load-balance term. CVaR (FR-10) is still untested here.
+- **Reading for this project:** the favorable accuracy results all require `p≥4`, often warm starts, and tuned (not default) parameters. This project's own result fits that (§4.3): on case14, warm starts and properly scaled angles took the gap from 8.6% at best to 1.4% on new seeds, while random starts got no better with depth. That isn't a test of these papers. They average over many random MaxCut graphs, while §4.3 is a single instance with a load-balance term. CVaR (FR-10) is still untested here.
 
 ### 5.2 Speed — time-to-solution
 
@@ -208,7 +209,7 @@ This section exists so that §1's claims and §3's "what counts as advantage" ru
 
 ### 5.5 Bottom line for this project
 
-No source found in this review demonstrates a proven, reproducible quantum speed or accuracy advantage over tuned classical heuristics for graph-bisection-shaped problems at a qubit count anyone can run today. The literature's more favorable results share three conditions: circuit depth `p≥4`–`6`, warm-started or tuned (not default) parameters, and — for speed claims — real hardware rather than a classical statevector simulator. This project has now met the first on case14. The second is only met in name: warm starts run, but they start from badly scaled angles (§4.3). The third is still open. **So far this project has shown no advantage, which fits where the field is, but it hasn't yet given QAOA a fair test.**
+No source found in this review demonstrates a proven, reproducible quantum speed or accuracy advantage over tuned classical heuristics for graph-bisection-shaped problems at a qubit count anyone can run today. The literature's more favorable results share three conditions: circuit depth `p≥4`–`6`, warm-started or tuned (not default) parameters, and — for speed claims — real hardware rather than a classical statevector simulator. This project has now met the first two on case14, where QAOA is better per final sample. The third is still open, and case30 goes the other way. **So far this project has shown no advantage under §3, which fits where the field is.**
 
 ---
 
