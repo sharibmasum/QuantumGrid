@@ -22,7 +22,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import streamlit as st  # noqa: E402
 from matplotlib.ticker import PercentFormatter  # noqa: E402
 
-from app.plots import plot_zone_map, save_result  # noqa: E402
+from app.plots import RESULTS_DIR, plot_zone_map, save_result  # noqa: E402
 from baselines.benchmark import verdict  # noqa: E402
 from baselines.cost import exact_best  # noqa: E402
 from grid.loader import load_grid  # noqa: E402
@@ -95,13 +95,21 @@ def render_depth_gap_chart(
         plt.close(fig)
 
 
+def text_or_dash(value) -> str:
+    """Text for a table cell, with a dash when the field doesn't apply.
+
+    Always a string: st.dataframe prints missing values as "None".
+    """
+    return "—" if value is None else str(value)
+
+
 @st.fragment(run_every="1s")
 def show_recent_results():
     """Automatically display recently saved experiment results."""
     st.subheader("Recent saved results")
 
     result_files = []
-    for path in (REPO_ROOT / "results").glob("*.json"):
+    for path in RESULTS_DIR.glob("*.json"):
         try:
             result_files.append((path.stat().st_mtime_ns, path))
         except FileNotFoundError:
@@ -127,9 +135,9 @@ def show_recent_results():
                 "Method": result.get(
                     "method", path.stem.split("_", 1)[0]
                 ),
-                "Depth": result.get("depth"),
-                "Seed": result.get("seed"),
-                "Budget": result.get("budget"),
+                "Depth": text_or_dash(result.get("depth")),
+                "Seed": text_or_dash(result.get("seed")),
+                "Budget": text_or_dash(result.get("budget")),
                 "Noise": (
                     "Noisy" if result.get("noise") is True
                     else "Noiseless" if result.get("noise") is False
@@ -160,7 +168,7 @@ def show_verdict(grid_name):
     st.subheader("Quantum Advantage Verdict")
 
     result = verdict(
-        results_dir=REPO_ROOT / "results",
+        results_dir=RESULTS_DIR,
         grid=grid_name,
     )
 
