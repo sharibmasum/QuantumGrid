@@ -200,7 +200,10 @@ def _run_qaoa(
         backend = AerSimulator(noise_model=_toy_noise_model(depth))
         # Decompose the high-level QAOA instruction into gates Aer supports
         compiled = transpile(bound, backend=backend, seed_transpiler=seed)
-        counts = backend.run(compiled, shots=budget, seed_simulator=seed).result().get_counts()
+        # Aer seeds shot i with seed_simulator + i, so passing seeds 0, 1, 2... straight
+        # through would make those runs share most of their random draws. Spread them out.
+        shot_seed = int(np.random.default_rng(seed).integers(2**31 - 1))
+        counts = backend.run(compiled, shots=budget, seed_simulator=shot_seed).result().get_counts()
     else:
         sampler = StatevectorSampler(default_shots=budget, seed=seed)
         counts = sampler.run([bound]).result()[0].data.meas.get_counts()
