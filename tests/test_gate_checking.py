@@ -135,3 +135,21 @@ def test_only_hardware_time_can_give_a_speed_edge():
     on_hardware = [{**r, "hardware": True} for r in fast]
     assert verdict(records=classical() + fast)["verdict"] == NO_ADVANTAGE
     assert verdict(records=classical() + on_hardware)["verdict"] == SPEED_EDGE
+
+
+# -- how results are read (docs/gate-checking.md) -----------------------------
+
+def test_newest_run_of_a_seed_wins():
+    def stamped(records, timestamp):
+        return [{**r, "timestamp": timestamp} for r in records]
+
+    old = stamped(qaoa(cost=140.0), "2026-12-01T00:00:00Z")
+    new = stamped(qaoa(cost=190.0), "2026-12-02T00:00:00Z")
+    # Newest last, then newest first: file order must not matter
+    assert verdict(records=classical() + old + new)["verdict"] == NO_ADVANTAGE
+    assert verdict(records=classical() + new + old)["verdict"] == NO_ADVANTAGE
+
+
+def test_repeating_one_seed_does_not_count_as_more_seeds():
+    repeated = [record("qaoa", 0, 140.0, depth=1) for _ in range(5)]
+    assert verdict(records=classical() + repeated)["verdict"] == NOT_ENOUGH_DATA
