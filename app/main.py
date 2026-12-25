@@ -27,6 +27,7 @@ from baselines.benchmark import verdict  # noqa: E402
 from baselines.cost import exact_best  # noqa: E402
 from grid.loader import load_grid  # noqa: E402
 from quantum.qaoa import qaoa_split  # noqa: E402
+from quantum.sweep import _interpolate_angles  # noqa: E402
 from scripts.run_experiment import ALL_METHODS, run_and_save_method  # noqa: E402
 
 MAX_DEPTH = 6  # FR-09's sweep range is p = 1..6
@@ -96,11 +97,15 @@ def render_depth_gap_chart(
         plt.close(fig)
 
 
-def run_qaoa_step(problem, depth, budget, seed, exact_cost, noisy=False) -> dict:
+def run_qaoa_step(
+    problem, depth, budget, seed, exact_cost, noisy=False,
+    warm_start=False, initial_params=None,
+) -> dict:
     """Run QAOA once and return its result with the fields save_result() records."""
     started = perf_counter()
     result = qaoa_split(
         problem, depth=depth, budget=int(budget), seed=int(seed), noisy=noisy,
+        initial_params=initial_params,
     )
     elapsed = perf_counter() - started
     gap = (result["cost"] - exact_cost) / abs(exact_cost)
@@ -108,7 +113,7 @@ def run_qaoa_step(problem, depth, budget, seed, exact_cost, noisy=False) -> dict
         **result,
         "method": "qaoa",
         "grid": problem["name"],
-        "warm_start": False,
+        "warm_start": warm_start,
         "exact_cost": exact_cost,
         "gap": gap,
         "gap_to_optimal": gap,
@@ -240,6 +245,12 @@ first_depth, last_depth = st.sidebar.slider(
     "Sweep depths", 1, MAX_DEPTH, (1, MAX_DEPTH)
 )
 
+warm_start = st.sidebar.checkbox(
+    "Warm-start the depth sweep",
+    help="Start each depth from the previous depth's optimized angles (INTERP) "
+         "instead of random ones. The sweep has to begin at p=1.",
+)
+
 live_tab, = st.tabs(["Live"])
 
 
@@ -329,7 +340,15 @@ with live_tab:
         "bigger budgets all take longer."
     )
 
-    if st.button(f"Start depth sweep ({first_depth}–{last_depth})"):
+    # The chain of angles starts at p=1, so a warm sweep can't begin deeper
+    warm_start_blocked = warm_start and first_depth != 1
+    if warm_start_blocked:
+        st.warning("A warm-started sweep has to begin at depth 1.")
+
+    if st.button(
+        f"Start depth sweep ({first_depth}–{last_depth})",
+        disabled=warm_start_blocked,
+    ):
         baseline_gaps = {}
         qaoa_gaps = {}
         noisy_gaps = {}
@@ -382,6 +401,7 @@ with live_tab:
                 )
 
                 progress = st.progress(0)
+                initial_params = None  # None means random angles
 
                 for index, sweep_depth in enumerate(depths, start=1):
                     status.update(
@@ -389,7 +409,8 @@ with live_tab:
                     )
 
                     noiseless_record = run_qaoa_step(
-                        problem, sweep_depth, budget, seed, exact_cost
+                        problem, sweep_depth, budget, seed, exact_cost,
+                        warm_start=warm_start, initial_params=initial_params,
                     )
                     gap = noiseless_record["gap"]
                     save_result(noiseless_record)
@@ -401,11 +422,17 @@ with live_tab:
                         )
                         noisy_record = run_qaoa_step(
                             problem, sweep_depth, budget, seed, exact_cost,
-                            noisy=True,
+                            noisy=True, warm_start=warm_start,
+                            initial_params=initial_params,
                         )
                         save_result(noisy_record)
                         paired_records.append(noisy_record)
                         noisy_gaps[sweep_depth] = noisy_record["gap"]
+
+                    if warm_start:
+                        initial_params = _interpolate_angles(
+                            noiseless_record["optimal_params"]
+                        )
 
                     # Publish both points together for each completed comparison.
                     qaoa_gaps[sweep_depth] = gap
