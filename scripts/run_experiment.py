@@ -9,6 +9,10 @@ Sweeps (LC-03): each depth/seed step is saved to results/ as soon as it
 finishes, so a Live view watching results/ can update while the sweep runs.
     python scripts/run_experiment.py --method qaoa --depths 1-6 --seeds 0-4
     python scripts/run_experiment.py --all --seeds 0-4 --depths 1,2,3
+
+Noise: --with-noise also runs each QAOA step through the noise model, and
+saves it as its own result with "noise": true.
+    python scripts/run_experiment.py --grid case30 --all --seeds 0-4 --with-noise
 """
 
 import argparse
@@ -64,6 +68,8 @@ def parse_args(argv=None):
                         help="sweep QAOA over these depths, e.g. 1-6 or 1,2,4 (overrides --depth)")
     parser.add_argument("--seeds", type=_int_list, default=None,
                         help="sweep over these seeds, e.g. 0-4 or 0,1,7 (overrides --seed)")
+    parser.add_argument("--with-noise", action="store_true",
+                        help="also run each QAOA step through the noise model")
     args = parser.parse_args(argv)
 
     if args.budget < 1:
@@ -75,37 +81,42 @@ def parse_args(argv=None):
     return args
 
 
-def run_method(problem, method, args, depth=None, seed=None):
+def run_method(problem, method, args, depth=None, seed=None, noisy=False):
     depth = args.depth if depth is None else depth
     seed = args.seed if seed is None else seed
     if method == "qaoa":
-        return qaoa_split(problem, depth=depth, budget=args.budget, seed=seed)
+        return qaoa_split(problem, depth=depth, budget=args.budget, seed=seed,
+                          noisy=noisy)
     return heuristic_split(problem, method=method, budget=args.budget, seed=seed)
 
 
 def plan_steps(methods, args):
-    """Every (method, depth, seed) step to run, in order.
+    """Every (method, depth, seed, noisy) step to run, in order.
 
     Classical methods run once per seed (depth doesn't apply) and go first,
     so their reference numbers exist before the slower QAOA steps start.
     QAOA steps are ordered depth by depth, so each depth completes in turn.
+    With --with-noise, each noiseless QAOA step is followed by its noisy twin.
     """
     seeds = args.seeds or [args.seed]
     depths = args.depths or [args.depth]
-    steps = [(m, None, s) for m in methods if m != "qaoa" for s in seeds]
+    steps = [(m, None, s, False) for m in methods if m != "qaoa" for s in seeds]
     if "qaoa" in methods:
-        steps += [("qaoa", d, s) for d in depths for s in seeds]
+        noise_settings = (False, True) if args.with_noise else (False,)
+        steps += [("qaoa", d, s, noisy)
+                  for d in depths for s in seeds for noisy in noise_settings]
     return steps
 
 
-def run_and_save_method(problem, method, args, exact_cost, depth=None, seed=None):
+def run_and_save_method(problem, method, args, exact_cost, depth=None, seed=None,
+                        noisy=False):
     """Run one method/depth/seed step, record its gap, and save the result.
 
     depth/seed default to args.depth/args.seed (single-run callers, e.g. the
     Streamlit live view, can omit them); a sweep passes each step's own values.
     """
     t0 = time.perf_counter()
-    result = run_method(problem, method, args, depth=depth, seed=seed)
+    result = run_method(problem, method, args, depth=depth, seed=seed, noisy=noisy)
     wall_clock = time.perf_counter() - t0
 
     gap = None
@@ -139,19 +150,20 @@ def main(argv=None):
     sweeping = args.depths is not None or args.seeds is not None
     steps = plan_steps(methods, args)
     rows = []
-    for i, (method, depth, seed) in enumerate(steps, start=1):
+    for i, (method, depth, seed, noisy) in enumerate(steps, start=1):
         result, path = run_and_save_method(
-            problem, method, args, exact_cost, depth=depth, seed=seed
+            problem, method, args, exact_cost, depth=depth, seed=seed, noisy=noisy
         )
         gap = result["gap"]
         gap_str = f"{gap:.4f}" if gap is not None else "n/a"
+        label = f"{method} (noisy)" if noisy else method
         if sweeping:
             depth_str = f" depth={depth}" if depth is not None else ""
-            print(f"[{i}/{len(steps)}] method={method}{depth_str} seed={seed} "
+            print(f"[{i}/{len(steps)}] method={label}{depth_str} seed={seed} "
                   f"cost={result['cost']:.3f} gap={gap_str} saved={path}", flush=True)
         else:
-            print(f"method={method} cost={result['cost']:.3f} gap={gap_str} saved={path}")
-        rows.append((method, result["cost"], gap_str, path))
+            print(f"method={label} cost={result['cost']:.3f} gap={gap_str} saved={path}")
+        rows.append((label, result["cost"], gap_str, path))
 
     if args.all:
         print()
