@@ -1,0 +1,13 @@
+# For scripts/run_hardware.py only, in its own environment (docs/hardware-run.md).
+# IBM's client needs a newer Qiskit than requirements.txt pins. Moving that pin
+# would change the simulator behind every benchmark number, so keep them apart.
+numpy==1.26.4
+pandas==2.1.4
+scipy==1.13.1
+networkx==3.3
+pandapower==2.14.11
+matplotlib==3.9.2
+contourpy==1.3.2
+qiskit==2.3.1
+qiskit-aer==0.18.0
+qiskit-ibm-runtime==0.52.1
