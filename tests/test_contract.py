@@ -8,11 +8,12 @@ from argparse import Namespace
 
 import pytest
 
-from baselines.benchmark import _valid_split
+import app.plots
+from baselines.benchmark import PASS, _valid_split, check_gates
 from baselines.cost import cost
 from baselines.heuristics import METHODS
 from grid.loader import load_grid
-from scripts.run_experiment import run_method
+from scripts.run_experiment import run_and_save_method, run_method
 
 ALL_METHODS = (*METHODS, "qaoa")
 GRIDS = ("case14", "case30")
@@ -65,3 +66,13 @@ def test_result_says_what_produced_it(method, result):
 
 def test_same_seed_gives_the_same_split(problem, method, result):
     assert run_method(problem, method, ARGS)["split"] == result["split"]
+
+
+def test_saved_case30_qaoa_result_passes_gate_p2_2(tmp_path, monkeypatch):
+    monkeypatch.setattr(app.plots, "RESULTS_DIR", tmp_path)
+    args = Namespace(**vars(ARGS), grid="case30")
+    run_and_save_method(load_grid("case30"), "qaoa", args, exact_cost=None)
+
+    gates = {g["gate"]: g for g in check_gates(results_dir=tmp_path)}
+    assert gates["P2-2"]["status"] == PASS
+    assert gates["P2-2"]["detail"].startswith("1 case30 QAOA results")
