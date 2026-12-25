@@ -13,7 +13,7 @@ Read the **PRD** before starting any task and when in doubt about scope: [docs/P
 - `scripts/run_experiment.py` — CLI driver: runs one method or `--all` for a comparison table, persists results as JSON.
 - `results/` — one JSON file per run, for reproducibility. Gitignored (tracked only via `.gitkeep`) — don't fight that by force-adding run output.
 - `tests/` — 42 tests gating every PR: cost function, exact brute-force solver, every heuristic, the QAOA pipeline, the noise model, the sweep, the plots, and a contract test tying method outputs to a shared shape.
-- `docs/` — PRD and setup notes. The README also points at `docs/interfaces.md` for the Grid/Classical ↔ Quantum contract, but that file doesn't currently exist — don't assume it's there.
+- `docs/` — the PRD, setup notes, and one doc per feature (listed in PRD §14).
 
 ## Project Management (Jira)
 - Jira project `QUAN` is the source of truth for what needs doing (ticket keys look like `QUAN-18`, referenced in commit messages and PR titles); [docs/JIRA.md](docs/JIRA.md) is the brief behind those tickets, not a replacement for checking Jira itself.
