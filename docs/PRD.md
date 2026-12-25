@@ -234,10 +234,11 @@ Builds on the shapes already implicit in `baselines/cost.py`, `grid/loader.py`, 
 ### 9.1 Cost function contract
 
 ```python
-cost(partition: list[int], graph: WeightedGraph, lam: float) -> float
+cost(problem: dict, split: list[int]) -> float
 ```
-- `partition`: a bitstring/assignment of each bus to zone 0 or 1.
-- Returns: `cut_weight(partition, graph) + lam * (load_imbalance(partition, graph) ** 2)`.
+- `problem`: what `grid/loader.py`'s `load_grid()` returns: `n_buses`, `bus_loads`, `edges`, `line_weights` and `lam`.
+- `split`: one value per bus, `+1` or `-1`, for the two zones. Anything else raises `ValueError`.
+- Returns: the total weight of the lines that cross zones, plus `lam * (load in zone +1 − load in zone −1) ** 2`.
 - **Every method — classical or quantum — must be scored by calling this function, not a reimplementation of it.** A method that computes its own notion of "good" (e.g., min-cut only) and is then compared on this table is the FR-08 bug, not a second valid metric.
 
 ### 9.2 Result record (persisted under `results/`)
@@ -281,14 +282,15 @@ Full detail goes in `docs/` as each ships.
 
 | Interface | Purpose | Lands with |
 |---|---|---|
-| `scripts/run_experiment.py --method spectral --balance-aware` | Run the balance-aware spectral baseline once FR-08 lands | FR-08 |
+| `scripts/run_experiment.py --method spectral` | Spectral is balance-aware by default; there is no separate flag | FR-08 |
+| `scripts/run_experiment.py --with-noise` | Runs each QAOA step noiseless and then noisy, and saves both | FR-11 |
+| `scripts/run_hardware.py` | Samples a saved case14 QAOA run on a real or simulated device | FR-14 |
 | `quantum/sweep.py --depths 1-6 --warm-start` | Depth/warm-start sweep on case14 | FR-09 |
 | `quantum/qaoa.py qaoa_split(..., objective="cvar")` | CVaR-based optimization as an alternative to mean-energy | FR-10 |
 | `baselines/benchmark.py --with-noise` | Run the standard benchmark with the noise model active, reporting both noiseless and noisy gaps | FR-11 |
 | `grid/loader.py load_grid("case30")` + QAOA support | QAOA runnable on case30 | FR-12 |
 | `baselines/benchmark.py --check-gates` | Reports which §12 gates the latest run results pass/fail | FR-13 |
 | `streamlit run app/main.py` → "Live" tab | Live-updating comparison charts + verdict indicator, either driving a run or tailing `results/` | FR-15, FR-16, FR-18 |
-| `app/live_dashboard.py` (watches `results/`) | The file-watch/refresh logic FR-15's Live view is built on; also importable for a non-UI "what changed" check | FR-17 |
 
 Every existing CLI flag and function signature in §4.2 keeps working unchanged (NFR-01) as these land.
 
@@ -357,6 +359,9 @@ This PRD says *what* to build and *why* (§1, §5). It is not where "how a featu
 | `docs/scaling-case30.md` | How case30 QAOA runs (tensor-network or sequential qubit-bounded), and what broke or didn't scaling up from case14 | FR-12 |
 | `docs/hardware-run.md` | The procedure for submitting to a real backend and labeling the result | FR-14 |
 | `docs/dashboard.md` | How the Live view watches `results/`, how its charts and verdict indicator are computed, and the 2-second refresh contract (NFR-07) | FR-15 |
+| `docs/gate-checking.md` | How `--check-gates` and `verdict()` decide each §12 gate and §3's verdict | FR-13 |
+
+`docs/cost-function.md` (branch `feat/quan-27-fairness-regression-test`) and `docs/qaoa-sweep.md` ([PR #39](https://github.com/sharibmasum/QuantumGrid/pull/39)) are written but not merged yet, as of 2026-12-25.
 
 If a new feature area isn't on this list by the time it ships, that's a gap in the PR, not something to leave for later.
 
