@@ -8,3 +8,4 @@ __pycache__/
 results/
 .venv_old/
 .venv_python315/
+.venv-hardware/

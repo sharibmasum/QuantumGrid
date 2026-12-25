@@ -30,4 +30,5 @@ pytest
 
 If `pytest` passes, you're set up correctly. We run everything on simulators, so no
 accounts or credentials are needed to run the code. If you ever generate an IBM Quantum
-API token, it never goes in Git.
+API token, it never goes in Git: set it as an environment variable, as described in
+[hardware-run.md](hardware-run.md).
