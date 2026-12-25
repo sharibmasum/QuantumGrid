@@ -97,7 +97,7 @@ Benchmark run: IEEE **case14** grid (14 buses, 20 branches), 5 seeds, budget = 1
 **Verdict against §3's definition of advantage: not found, on either axis, at this configuration.**
 1. **Accuracy:** random search beats QAOA (10.2% vs 20.2% gap) at equal budget. This matches the literature's low-depth result (§1, §5) almost exactly — QAOA's worst-case guarantee at `p=1` (0.6924) is already below GW's worst-case guarantee (0.878), and this project hasn't yet run the `p≥4`–`6` depths or warm starts where the literature's more favorable results start to appear.
 2. **Speed:** QAOA is ~220x slower per run (29.1s vs 0.13s), dominated by COBYLA re-simulating the circuit every iteration at `p=1` with no warm start — a simulator-COBYLA artifact, not a hardware number, and consistent with the literature's finding that QAOA is only speed-competitive past `p≥6` with ~100 real qubits and sub-100μs execution (§1).
-3. **Scale:** QAOA has only been validated at 14 qubits; classical heuristics already pass correctness tests on case30. A 30-qubit statevector simulation is the next wall this project needs to cross (§12) — and the literature's warning that noise tolerance shrinks exponentially with size (§5.3) means this is not merely an engineering inconvenience.
+3. **Scale:** QAOA now runs on case30 as a sequence of 10-qubit circuits, and has no advantage there either. See the case30 table below.
 4. **Engineering maturity is ahead of the physics result:** 42 passing tests, a shared ground-truth cost function, a reproducible CLI/app/benchmark harness, and a noise model already wired in for the move toward realistic hardware behavior.
 
 **What "X results in Y" looks like concretely, from this run:**
@@ -106,6 +106,21 @@ Benchmark run: IEEE **case14** grid (14 buses, 20 branches), 5 seeds, budget = 1
 - `heuristic_split(..., method="annealing")`, same budget → **46.1% mean gap**, **0.03s/run**.
 - `heuristic_split(..., method="spectral")` (no balance awareness) → a split costing **500x** the exact optimum, in 2ms.
 - Full `pytest` suite → **42/42 tests** passing on every PR.
+
+#### case30 (Gate P2-3)
+
+IEEE **case30** (30 buses), 20 seeds (0–19), budget 2,000 for every method, run 2026-12-25. There is no exact optimum at this size, so costs are compared directly; lower is better. All times are simulator time.
+
+| Method | Mean cost | Std. dev. | Mean wall-clock / run |
+|---|---:|---:|---:|
+| Spectral (balance-aware) | **30.98** | 0.00 | <0.01 s |
+| Kernighan-Lin (balance-aware) | 45.13 | 19.89 | <0.01 s |
+| QAOA, noisy, best depth (p=3) | 71.15 | 15.39 | 9.49 s |
+| QAOA, noiseless, best depth (p=2) | 72.16 | 19.48 | 2.53 s |
+| Random search | 98.92 | 12.03 | 0.44 s |
+| Simulated annealing | 109.38 | 18.59 | 0.03 s |
+
+**Verdict on case30: neither an accuracy edge nor a speed edge.** Spectral and Kernighan-Lin both beat QAOA at every depth from 1 to 6, with and without noise. QAOA does beat random search, but not because of the quantum circuit: replacing its samples with coin flips inside the same block search gives a mean cost of 75.30, statistically the same. QAOA here used mean-energy optimization; the CVaR objective (FR-10) hasn't been tried on case30. All depths, the control and the commands are in [scaling-case30.md](scaling-case30.md).
 
 ---
 
