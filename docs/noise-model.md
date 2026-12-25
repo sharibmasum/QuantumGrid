@@ -29,7 +29,7 @@ see [hardware-run.md](hardware-run.md).
 ## Running it
 
 ```bash
-python scripts/run_experiment.py --all --depths 1-6 --seeds 0-4 --with-noise   # saves results
+python scripts/run_experiment.py --grid case30 --all --depths 1-6 --seeds 0-4 --with-noise   # saves results
 python baselines/benchmark.py --with-noise                                     # prints a table
 ```
 
@@ -41,6 +41,14 @@ checker and dashboard can pair them. It works on case14 and case30.
 optimum. In the dashboard, tick "Include noisy QAOA in depth sweep".
 
 The gap is computed the same way for both: `(cost - exact) / |exact|`, scored by `cost()`.
+
+## Space the seeds on case14
+
+The noisy simulator gives shot number `i` the seed `seed + i`. So two case14 runs with seeds 0 and 1
+reuse many of the same shots, so they aren't independent and their average can mislead. Until
+`quantum/qaoa.py` spreads the seed, keep noisy case14 seeds further apart than the budget, for example
+`--seeds 100000,200000,300000,400000,500000`. case30 isn't affected: it draws a new random seed for
+every block. PRD §4.3 has the evidence.
 
 ## Why a noisy run can look better
 

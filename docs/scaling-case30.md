@@ -71,6 +71,9 @@ includes zero at every other depth too, with and without noise. **The improvemen
 search comes from the block search, not from the quantum circuit.** With 333 shots for only
 1,024 possible block answers, guessing already covers much of the space.
 
+This is about QAOA as we run it today. Its angles start far too large for our cost values, so the
+optimizer barely improves on random sampling (PRD §4.3). A well-tuned circuit might do better.
+
 ## Reproducing it
 
 ```bash
