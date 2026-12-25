@@ -173,26 +173,26 @@ Every ticket's **Blocked by** says exactly what it waits on. Plain refs (e.g. `E
 ### EP-0 · Fair classical baselines (QUAN-19)
 
 #### EW-01 · Balance-aware spectral (Fiedler) baseline — QUAN-25
-- **Owner:** Ettore Woods · **Phase 1** · **Sprint 1** · Size M · Labels: `area-baselines`, `phase-1`, `gate-p1-1` · Blocked by: none · PRD §6 FR-08, §3
+- **Owner:** Ettore Woods · **Phase 1** · **Sprint 1** · Size M · Labels: `area-baselines`, `phase-1`, `gate-p1-1` · Blocked by: none · PRD §7 FR-08, §3
 - Make spectral bisection balance-aware — either incorporate the load-imbalance term into the split itself, or add a deterministic post-hoc balancing pass — so it's scored on the exact same `cost()` call as every other method.
 - **Acceptance:**
   - [ ] Spectral's gap-to-optimal on case14 drops from the current 49,944% artifact to something in the same order of magnitude as the other methods.
   - [ ] Still calls `baselines/cost.py`'s `cost()` directly — no reimplementation.
 
 #### EW-02 · Balance-aware Kernighan-Lin baseline — QUAN-26
-- **Owner:** Ettore Woods · **Phase 1** · **Sprint 1** · Size M · Labels: `area-baselines`, `phase-1`, `gate-p1-1` · Blocked by: EW-01 (same fix pattern — do it second so it can reuse whatever balancing-pass helper EW-01 builds) · PRD §6 FR-08, §3
+- **Owner:** Ettore Woods · **Phase 1** · **Sprint 1** · Size M · Labels: `area-baselines`, `phase-1`, `gate-p1-1` · Blocked by: EW-01 (same fix pattern — do it second so it can reuse whatever balancing-pass helper EW-01 builds) · PRD §7 FR-08, §3
 - Same fix as EW-01, applied to Kernighan-Lin.
 - **Acceptance:**
   - [ ] Kernighan-Lin's gap-to-optimal on case14 drops from the current 14,327% artifact into the same order of magnitude as the other methods.
 
 #### EW-03 · Fairness regression tests — QUAN-27
-- **Owner:** Ettore Woods · **Phase 1** · **Sprint 2** · Size S · Labels: `area-baselines`, `phase-1`, `gate-p1-1` · Blocked by: EW-01, EW-02 (both Sprint 1) · PRD §7 NFR-01
+- **Owner:** Ettore Woods · **Phase 1** · **Sprint 2** · Size S · Labels: `area-baselines`, `phase-1`, `gate-p1-1` · Blocked by: EW-01, EW-02 (both Sprint 1) · PRD §8 NFR-01
 - A test that fails loudly if any method in the comparison table is ever scored by something other than `baselines.cost.cost()` — this is the regression NFR-01 exists to prevent.
 - **Acceptance:**
   - [ ] Test passes today (post EW-01/02) and is proven to fail if a method's scoring path is swapped out in a deliberate break-test.
 
 #### EW-04 · Balance-aware baselines on case30 — QUAN-28
-- **Owner:** Ettore Woods · **Phase 2** · **Sprint 2** · Size S · Labels: `area-baselines`, `phase-2`, `gate-p2-3` · Blocked by: EW-01, EW-02 (same-person sequencing, both Sprint 1) · PRD §6 FR-08, §12 Gate P2-3
+- **Owner:** Ettore Woods · **Phase 2** · **Sprint 2** · Size S · Labels: `area-baselines`, `phase-2`, `gate-p2-3` · Blocked by: EW-01, EW-02 (same-person sequencing, both Sprint 1) · PRD §7 FR-08, §12 Gate P2-3
 - Confirm EW-01/02's balance-aware baselines pass the same correctness tests on case30 that the original (unfair) versions already pass, so Gate P2-3's case30 comparison has fair classical numbers to compare against.
 - **Acceptance:**
   - [ ] Existing case30 correctness tests for spectral/Kernighan-Lin still pass with the balance-aware versions.
@@ -200,19 +200,19 @@ Every ticket's **Blocked by** says exactly what it waits on. Plain refs (e.g. `E
 ### EP-1 · Depth/warm-start sweep & CVaR (QUAN-20)
 
 #### OI-01 · Depth sweep, p = 1 through 6 — QUAN-29
-- **Owner:** Osman Mohammed Idris · **Phase 1** · **Sprint 1** · Size M · Labels: `area-quantum`, `phase-1`, `gate-p1-2` · Blocked by: none · PRD §6 FR-09
+- **Owner:** Osman Mohammed Idris · **Phase 1** · **Sprint 1** · Size M · Labels: `area-quantum`, `phase-1`, `gate-p1-2` · Blocked by: none · PRD §7 FR-09
 - Extend `quantum/sweep.py` to run QAOA at `p = 1..6` on case14 at budgets above 1,000, reporting gap-to-optimal and wall-clock per depth.
 - **Acceptance:**
   - [ ] One sweep call produces a result row for every `p` from 1 to 6, each persisted per §9.3's record shape.
 
 #### OI-02 · Warm-started parameter initialization — QUAN-30
-- **Owner:** Osman Mohammed Idris · **Phase 1** · **Sprint 1** · Size M · Labels: `area-quantum`, `phase-1`, `gate-p1-2` · Blocked by: OI-01 · PRD §6 FR-09
+- **Owner:** Osman Mohammed Idris · **Phase 1** · **Sprint 1** · Size M · Labels: `area-quantum`, `phase-1`, `gate-p1-2` · Blocked by: OI-01 · PRD §7 FR-09
 - Add a warm-start option to the sweep (parameters initialized from the previous depth's optimized angles, per the literature's standard approach) as an alternative to random initialization.
 - **Acceptance:**
   - [ ] `sweep.py --warm-start` produces a second, comparable set of results alongside the random-init baseline from OI-01.
 
 #### OI-03 · CVaR objective for the QAOA optimizer — QUAN-31
-- **Owner:** Osman Mohammed Idris · **Phase 1** · **Sprint 2** · Size M · Labels: `area-quantum`, `phase-1` · Blocked by: none (independent of OI-01/02 — different part of the optimizer loop) · PRD §6 FR-10
+- **Owner:** Osman Mohammed Idris · **Phase 1** · **Sprint 2** · Size M · Labels: `area-quantum`, `phase-1` · Blocked by: none (independent of OI-01/02 — different part of the optimizer loop) · PRD §7 FR-10
 - Add CVaR-based evaluation (optimize the tail of the cost distribution, not the mean) as a selectable alternative to mean-energy optimization in `quantum/qaoa.py`.
 - **Acceptance:**
   - [ ] `qaoa_split(..., objective="cvar")` runs end to end and is covered by a new test alongside the existing mean-energy path.
@@ -226,32 +226,32 @@ Every ticket's **Blocked by** says exactly what it waits on. Plain refs (e.g. `E
 ### EP-2 · Live quantum-advantage dashboard (QUAN-21)
 
 #### DS-01 · Live view scaffold in the Streamlit app — QUAN-33
-- **Owner:** daliasal · **Phase 1** · **Sprint 1** · Size M · Labels: `area-app`, `phase-1`, `gate-p1-4` · Blocked by: none · PRD §6 FR-15
+- **Owner:** daliasal · **Phase 1** · **Sprint 1** · Size M · Labels: `area-app`, `phase-1`, `gate-p1-4` · Blocked by: none · PRD §7 FR-15
 - A new "Live" tab in `app/main.py` that can trigger a benchmark/sweep run itself, with a basic in-progress indicator (which method/seed/depth is currently running).
 - **Acceptance:**
   - [ ] Starting a run from the tab shows visible progress before the run completes — not just a spinner with no detail.
 
 #### DS-02 · Depth-vs-gap live chart — QUAN-34
-- **Owner:** daliasal · **Phase 1** · **Sprint 1** · Size M · Labels: `area-app`, `phase-1`, `gate-p1-4` · Blocked by: DS-01 · PRD §6 FR-16
+- **Owner:** daliasal · **Phase 1** · **Sprint 1** · Size M · Labels: `area-app`, `phase-1`, `gate-p1-4` · Blocked by: DS-01 · PRD §7 FR-16
 - The chart that matters most for this project's central question: gap-to-optimal vs. `p` for QAOA, with each classical baseline's gap drawn as a flat reference line, updating as each depth from OI-01's sweep finishes.
 - **Acceptance:**
   - [ ] Running OI-01's sweep with the Live tab open shows the QAOA line extend point by point, not all at once at the end.
 
 #### DS-03 · Results auto-refresh (file-watch) — QUAN-35
-- **Owner:** daliasal · **Phase 1** · **Sprint 1** · Size M · Labels: `area-app`, `phase-1`, `gate-p1-4` · Blocked by: DS-01 · PRD §6 FR-17, §7 NFR-07
+- **Owner:** daliasal · **Phase 1** · **Sprint 1** · Size M · Labels: `area-app`, `phase-1`, `gate-p1-4` · Blocked by: DS-01 · PRD §7 FR-17, §8 NFR-07
 - Wire the Live view to watch `results/` for new files (whether written by the app's own run or a separate CLI run) and refresh within 2 seconds, per NFR-07.
 - **Acceptance:**
   - [ ] Running a sweep from the CLI in a separate terminal updates an already-open Live view within 2 seconds, no manual refresh.
 
 #### DS-04 · Verdict indicator — QUAN-36
-- **Owner:** daliasal · **Phase 1** · **Sprint 2** · Size S · Labels: `area-app`, `phase-1`, `gate-p1-4` · **Blocked by: LC-01 ⚠️ cross-person (Sprint 1 — the indicator calls LC-01's gate-checking logic, which lands first)** · PRD §6 FR-18, §7 NFR-08
+- **Owner:** daliasal · **Phase 1** · **Sprint 2** · Size S · Labels: `area-app`, `phase-1`, `gate-p1-4` · **Blocked by: LC-01 ⚠️ cross-person (Sprint 1 — the indicator calls LC-01's gate-checking logic, which lands first)** · PRD §7 FR-18, §8 NFR-08
 - One always-visible panel rendering *not enough data yet / no advantage found / accuracy edge found / speed edge found*, computed by calling LC-01's `--check-gates` logic directly — never a second implementation of §3's advantage definition.
 - **Acceptance:**
   - [ ] With fewer than 5 seeds available, the panel reads "not enough data yet," never a guess (NFR-08).
   - [ ] The panel's verdict always matches what `--check-gates` reports for the same result set.
 
 #### DS-05 · Noise-aware dashboard view — QUAN-37
-- **Owner:** daliasal · **Phase 2** · **Sprint 2** · Size M · Labels: `area-app`, `phase-2`, `gate-p2-1` · Soft dep: KT-01 (Sprint 1 — noise data exists before this sprint starts) · PRD §7 FR-11, NFR-06
+- **Owner:** daliasal · **Phase 2** · **Sprint 2** · Size M · Labels: `area-app`, `phase-2`, `gate-p2-1` · Soft dep: KT-01 (Sprint 1 — noise data exists before this sprint starts) · PRD §7 FR-11, §8 NFR-06
 - Extend DS-02/DS-03's charts to show noiseless and noisy gap side by side, once KT-01 makes that data exist.
 - **Acceptance:**
   - [ ] Both numbers render in the same chart for the same run, never only the noiseless one.
@@ -259,19 +259,19 @@ Every ticket's **Blocked by** says exactly what it waits on. Plain refs (e.g. `E
 ### EP-3 · Noise realism & case30 scaling (QUAN-22)
 
 #### KT-01 · Wire the noise model into the standard benchmark run — QUAN-38
-- **Owner:** kavintalwar-sudo · **Phase 2** · **Sprint 1** · Size M · Labels: `area-scaling`, `phase-2`, `gate-p2-1` · Blocked by: none · PRD §6 FR-11
+- **Owner:** kavintalwar-sudo · **Phase 2** · **Sprint 1** · Size M · Labels: `area-scaling`, `phase-2`, `gate-p2-1` · Blocked by: none · PRD §7 FR-11
 - `baselines/benchmark.py --with-noise` runs the existing depolarizing + readout noise model alongside the noiseless pass and reports both gaps.
 - **Acceptance:**
   - [ ] A single run produces both a noiseless and a noisy gap-to-optimal for the same seed/depth.
 
 #### KT-02 · Case30 QAOA support — QUAN-39
-- **Owner:** kavintalwar-sudo · **Phase 2** · **Sprint 1** · Size L · Labels: `area-scaling`, `phase-2`, `gate-p2-2` · Blocked by: none · PRD §6 FR-12
+- **Owner:** kavintalwar-sudo · **Phase 2** · **Sprint 1** · Size L · Labels: `area-scaling`, `phase-2`, `gate-p2-2` · Blocked by: none · PRD §7 FR-12
 - Get QAOA running on case30 (30 qubits) via a tensor-network simulator or the qubit-bounded sequential approach from the SPLIT-Q literature (§5.4) — whichever proves more practical on available hardware.
 - **Acceptance:**
   - [ ] QAOA produces a valid split on case30; if neither approach is practical on available hardware, that's reported plainly rather than forced.
 
 #### KT-03 · Case30 correctness tests for QAOA — QUAN-40
-- **Owner:** kavintalwar-sudo · **Phase 2** · **Sprint 2** · Size M · Labels: `area-scaling`, `phase-2`, `gate-p2-2` · Blocked by: KT-02 (Sprint 1) · PRD §7 NFR-03
+- **Owner:** kavintalwar-sudo · **Phase 2** · **Sprint 2** · Size M · Labels: `area-scaling`, `phase-2`, `gate-p2-2` · Blocked by: KT-02 (Sprint 1) · PRD §8 NFR-03
 - Tests matching the correctness bar the classical heuristics already clear on case30 (contract test, valid-partition test, reproducibility-from-seed test).
 - **Acceptance:**
   - [ ] Case30 QAOA passes the same category of tests case30 classical methods already pass.
@@ -285,26 +285,26 @@ Every ticket's **Blocked by** says exactly what it waits on. Plain refs (e.g. `E
 ### EP-4 · Gate-checking, orchestration & hardware run (QUAN-23)
 
 #### LC-01 · Gate-checking logic (`--check-gates`) — QUAN-42
-- **Owner:** leoliCYL · **Phase 1** · **Sprint 1** · Size M · Labels: `area-tooling`, `phase-1`, `gate-p1-1`, `gate-p1-2`, `gate-p1-3` · Blocked by: none · PRD §6 FR-13
+- **Owner:** leoliCYL · **Phase 1** · **Sprint 1** · Size M · Labels: `area-tooling`, `phase-1`, `gate-p1-1`, `gate-p1-2`, `gate-p1-3` · Blocked by: none · PRD §7 FR-13
 - A function (and CLI flag) that reads the latest result set and reports which of PRD §12's gates pass/fail, per §3's definition of advantage — this is the one piece of logic every other "is there an advantage" claim in this project (including DS-04's dashboard indicator) must call rather than reimplement.
 - **DS-04 (Sprint 2) is ⚠️ blocked on this ticket** — the real Jira "is blocked by" link is already in place.
 - **Acceptance:**
   - [ ] `baselines/benchmark.py --check-gates` prints a pass/fail line for every gate defined in PRD §12, given a result set.
 
 #### LC-02 · Gate-checking tests — QUAN-43
-- **Owner:** leoliCYL · **Phase 1** · **Sprint 2** · Size S · Labels: `area-tooling`, `phase-1` · Blocked by: LC-01 (Sprint 1) · PRD §7 NFR-08
+- **Owner:** leoliCYL · **Phase 1** · **Sprint 2** · Size S · Labels: `area-tooling`, `phase-1` · Blocked by: LC-01 (Sprint 1) · PRD §8 NFR-08
 - Tests proving the gate-checker correctly reports "not enough data" under 5 seeds, and correctly flags an unfair-baseline result set as not meeting Gate P1-1.
 - **Acceptance:**
   - [ ] A deliberately underpowered (1-seed) result set is reported as not meeting any accuracy/speed gate.
 
 #### LC-03 · CLI/dashboard run orchestration — QUAN-44
-- **Owner:** leoliCYL · **Phase 1** · **Sprint 1** · Size S · Labels: `area-tooling`, `phase-1`, `gate-p1-4` · Blocked by: none · PRD §6 FR-15 (CLI side)
+- **Owner:** leoliCYL · **Phase 1** · **Sprint 1** · Size S · Labels: `area-tooling`, `phase-1`, `gate-p1-4` · Blocked by: none · PRD §7 FR-15 (CLI side)
 - Make `scripts/run_experiment.py` able to run a sweep as a sequence of discrete, individually-persisted steps (one result file per depth/seed as it finishes) rather than one batch write at the end — this is what makes DS-01/DS-03's live updates possible for a CLI-started run.
 - **Acceptance:**
   - [ ] Running a sweep from the CLI produces incremental result files visible under `results/` before the whole sweep finishes.
 
 #### LC-04 · Hardware-run submission procedure — QUAN-45
-- **Owner:** leoliCYL · **Phase 2, stretch** · **Sprint 2** · Size M · Labels: `area-tooling`, `phase-2`, `stretch`, `gate-p2-4` · Blocked by: KT-02 (Sprint 1 — needs case30, or best-available, circuit to exist first) · PRD §6 FR-14
+- **Owner:** leoliCYL · **Phase 2, stretch** · **Sprint 2** · Size M · Labels: `area-tooling`, `phase-2`, `stretch`, `gate-p2-4` · Blocked by: KT-02 (Sprint 1 — needs case30, or best-available, circuit to exist first) · PRD §7 FR-14
 - The documented technical procedure for submitting a circuit to a real backend and labeling the result as hardware-measured, per NFR-04. Build against whichever provider sandbox is available first — not blocked on anyone sorting out provider access.
 - **Acceptance:**
   - [ ] `docs/hardware-run.md` lets someone unfamiliar with the code submit a run and get a correctly-labeled result.
