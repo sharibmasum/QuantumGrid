@@ -360,6 +360,7 @@ This PRD says *what* to build and *why* (§1, §5). It is not where "how a featu
 | `docs/hardware-run.md` | The procedure for submitting to a real backend and labeling the result | FR-14 |
 | `docs/dashboard.md` | How the Live view watches `results/`, how its charts and verdict indicator are computed, and the 2-second refresh contract (NFR-07) | FR-15 |
 | `docs/gate-checking.md` | How `--check-gates` and `verdict()` decide each §12 gate and §3's verdict | FR-13 |
+| `docs/demo-script.md` | What to run and say at the Tech Summit | Gate P1-4 |
 
 `docs/cost-function.md` (branch `feat/quan-27-fairness-regression-test`) and `docs/qaoa-sweep.md` ([PR #39](https://github.com/sharibmasum/QuantumGrid/pull/39)) are written but not merged yet, as of 2026-12-25.
 
