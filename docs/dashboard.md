@@ -12,7 +12,7 @@ OMP_NUM_THREADS=1 python -m streamlit run app/main.py
 ```
 
 `OMP_NUM_THREADS=1` matters: without it the noisy simulator starts too many threads and can run
-much more slowly.
+much more slowly. For the presentation itself, see [demo-script.md](demo-script.md).
 
 ## What is on the page
 
