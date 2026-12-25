@@ -67,7 +67,7 @@ The setup tickets point here.
 | GitHub (`QuantumGrid` repo) | All | Code | Already exists; everyone has push access |
 | Jira `QUAN` | All | Tasks | Already exists (ticket keys already in use, e.g. `QUAN-18`) |
 | Local Python env (`requirements.txt`) | All | Qiskit/Aer, pandapower, SciPy, Streamlit | No external account needed — everything runs on a classical simulator today |
-| A quantum cloud provider account (IBM Quantum, IonQ, or similar) | Whoever picks this up (procurement/access only — no code) | Hardware run, FR-14, stretch | Pick one provider, get it working for `kavintalwar-sudo`/`leoliCYL` before LC-04 starts; **do not** wait on this to start Phase 1 or 2 |
+| A quantum cloud provider account (IBM Quantum, IonQ, or similar) | Whoever picks this up (procurement/access only — no code) | Hardware run, FR-14, stretch | IBM Quantum, on the free Open Plan. Steps, limits and access status: [hardware-run.md](hardware-run.md) §4. Not set up yet |
 
 ### 2.2 Local machine (everyone writing code)
 

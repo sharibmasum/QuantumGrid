@@ -69,15 +69,39 @@ export QISKIT_IBM_INSTANCE="crn:…"
 `read -rs` keeps the key off the screen and out of your shell history. **Never put it in a
 file in this repo.**
 
-**Limits of the free Open Plan** (from [IBM's plan page](https://quantum.cloud.ibm.com/docs/en/guides/plans-overview),
-read on 2026-12-25; check it again before relying on it):
+**Limits of the free Open Plan.** Read on 2026-12-25 from IBM's pages on
+[plans](https://quantum.cloud.ibm.com/docs/en/guides/plans-overview),
+[jobs](https://quantum.cloud.ibm.com/docs/en/guides/job-limits),
+[modes](https://quantum.cloud.ibm.com/docs/en/guides/execution-modes) and
+[run time](https://quantum.cloud.ibm.com/docs/en/guides/max-execution-time). Check them again before
+relying on them.
 
-| Limit | Value |
+| Limit | Value | What it means for us |
+|---|---|---|
+| Quantum computer time | Up to 10 minutes per rolling 28 days | The limit that matters. Check `qpu_seconds` after the first run before planning more |
+| Longest single job | 3 hours of quantum computer time | Never reached; the plan runs out first |
+| Shots | No limit of its own; IBM caps a job's total output size | 2,000 shots of 14 bits is far below it |
+| Session mode | Not allowed | Not needed: the script sends one plain job |
+| Region | us-east only | Pick it when creating the instance |
+| Queue | IBM gives no waiting time | Expect to come back later with `--job-id` |
+
+**Access status**
+
+| | |
 |---|---|
-| Quantum computer time | Up to 10 minutes per rolling 28 days |
-| Region | us-east only |
+| Provider | IBM Quantum, Open Plan |
+| Account owner | *not set up yet* |
+| Backends available | *fill in after the first login* |
+| Connection checked by | *not yet* |
 
-Still to fill in once someone has access: the account owner, and the backend names it can use.
+To check a new account without using any quota, list its devices:
+
+```bash
+.venv-hardware/bin/python -c "from scripts.run_hardware import connect; print([b.name for b in connect().backends()])"
+```
+
+Each person should use their own API key. If one has to be shared, use a password manager, never
+chat or Git.
 
 ## 5. Run on the device (uses your quota)
 
