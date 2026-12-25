@@ -236,6 +236,10 @@ include_noise = st.sidebar.checkbox(
     "Include noisy QAOA in depth sweep", value=True
 )
 
+first_depth, last_depth = st.sidebar.slider(
+    "Sweep depths", 1, MAX_DEPTH, (1, MAX_DEPTH)
+)
+
 live_tab, = st.tabs(["Live"])
 
 
@@ -313,13 +317,19 @@ with live_tab:
     st.subheader("Live Depth Sweep")
 
     st.write(
-        "Compare QAOA across depths 1–3 against the classical baselines "
+        "Compare QAOA across depths against the classical baselines "
         "using the selected budget and seed. Enable the noise checkbox "
         "to compare noisy and noiseless QAOA in the same chart."
     )
 
-    if st.button("Start depth sweep (1–3)"):
-        depths = (1, 2, 3)
+    depths = range(first_depth, last_depth + 1)
+    n_runs = len(depths) * (2 if include_noise else 1)
+    st.caption(
+        f"{n_runs} QAOA runs on the simulator. Deeper circuits, noise and "
+        "bigger budgets all take longer."
+    )
+
+    if st.button(f"Start depth sweep ({first_depth}–{last_depth})"):
         baseline_gaps = {}
         qaoa_gaps = {}
         noisy_gaps = {}
