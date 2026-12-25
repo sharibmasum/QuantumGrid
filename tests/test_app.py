@@ -4,12 +4,17 @@ Results go to a temporary folder, so these never read or write results/.
 """
 import json
 
+import matplotlib
 import pytest
 from streamlit.testing.v1 import AppTest
 
 import app.plots
 import quantum.qaoa
 from quantum.sweep import _interpolate_angles
+
+# `streamlit run` does this itself; AppTest doesn't, and a GUI backend can crash
+# on macOS because the script runs outside the main thread.
+matplotlib.use("Agg")
 
 
 @pytest.fixture
