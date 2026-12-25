@@ -2,7 +2,7 @@
 
 Companion to **PRD.md** (v2.2). PRD.md is the source of truth for *what* we build and *why* (including §5's quantum-advantage literature review). This file lists *who does what* and *how to set up*. Every ticket links back to PRD sections, written as §N.
 
-**Status: already created and synced with the real Jira board as of 2026-11-26.** Everything below (epics, tickets, labels, sprints, the one cross-person link) exists in Jira project `QUAN` exactly as described here. This file is now the readable mirror of that state, not a to-do list for a Jira agent to execute from scratch — if you change scope, change it in both places in the same PR/session (§0 step 7 covers how).
+**Status: created in Jira project `QUAN` on 2026-11-26. This file was last checked against the code and pull requests on 2026-12-25 (§4.6), but not against Jira itself,** so ticket statuses there may lag. This file is now the readable mirror of that state, not a to-do list for a Jira agent to execute from scratch — if you change scope, change it in both places in the same PR/session (§0 step 7 covers how).
 
 ---
 
@@ -21,7 +21,7 @@ Use this section when there is new work to add or existing work to change — th
    - Description: use the template below.
 5. **Sprint assignment.** Two sprints already exist on board `QUAN board` (board id `2`): **Sprint 1 — Fairness, sweep & dashboard core** (sprint id `48`) and **Sprint 2 — Noise, scale & hardware stretch** (sprint id `49`), both `future` state. §4.5 has the current membership. A new ticket's sprint is chosen for staffing balance (every person represented in every sprint it's relevant to), which can differ from its `phase-*` label — see §4.5's note on why.
 6. **Link dependencies.** After every issue exists, add an **"is blocked by"** link for each ID in a ticket's *Blocked by* list. *Soft deps* go in the description only; don't link them. The one hard cross-person link already created is **LC-01 blocks DS-04** — don't duplicate it.
-7. **Don't change workflow status** on existing tickets without being asked. New tickets start in **To Do**.
+7. **Keep status in step with the pull request.** New tickets start in **To Do**. Move a ticket to **In Progress** when its branch starts, **In Review** when its PR opens, and **Done** when the PR merges. Don't change anyone else's ticket without being asked.
 8. **Report back.** Finish with a table of Ref → Jira key → assignee → sprint, plus any failures.
 
 **Description template**
@@ -52,7 +52,7 @@ Matches this repo's own commit history (PRD §13). Five people write code, each 
 | **kavintalwar-sudo** | Grid + quantum integration — noise model wiring, case30 scaling | `area-scaling` |
 | **leoliCYL** | App/scripts/CLI — gate-checking logic, run orchestration, hardware-run doc | `area-tooling` |
 
-**Sharib Masum carries no Jira tickets in this plan.** His PRD/docs/literature-review/backlog/demo-prep work (what used to be epic EP-5 and tickets SM-01…05) is treated as an ongoing given, not something tracked as tasks — see §6's note on why, and the orphaned-tickets note there for what's left of EP-5 in Jira.
+**Sharib Masum's** PRD, docs, backlog and demo work sits outside the two sprints. See §6 for its tickets.
 
 ---
 
@@ -76,21 +76,13 @@ The setup tickets point here.
   python -m venv .venv && source .venv/bin/activate
   pip install -r requirements.txt
   ```
-- Run `pytest` once before touching anything — all 42 tests should already pass.
+- Run `pytest` once before touching anything — every test should already pass.
 - Read [CLAUDE.md](../CLAUDE.md) for the repo layout (`grid/`, `baselines/`, `quantum/`, `app/`, `scripts/`) before adding new files.
 - **The cost function is sacred** (CLAUDE.md, PRD §3): if your ticket touches `baselines/cost.py` or anything that feeds it, flag it loudly before merging — it invalidates every number in PRD §4.3.
 
-### 2.3 Dependencies — additions this phase
+### 2.3 Dependencies
 
-`requirements.txt` only has the libraries already in use. As the tickets below land, add (don't invent more than listed):
-
-```
-# Phase 1 — live dashboard (DS-01..03)
-watchdog==4.0.2          # file-watching results/ for the Live view (or poll-based equivalent — DS-03's call)
-
-# Phase 2 — case30 scaling (KT-02), only if the tensor-network path is chosen over the sequential one
-quimb                     # or equivalent tensor-network simulator — pin exact version in the PR
-```
+Neither planned addition was needed: the dashboard polls `results/` instead of using `watchdog`, and case30 uses the sequential approach instead of a tensor-network simulator. Hardware runs have their own environment, `requirements-hardware.txt` ([hardware-run.md](hardware-run.md)).
 
 ### 2.4 Read before building
 
@@ -112,7 +104,7 @@ quimb                     # or equivalent tensor-network simulator — pin exact
 
 Epic description: "See PRD.md. Tickets under this epic: `<refs>`."
 
-(Epic EP-5, "PRD, literature review & demo," was created as QUAN-24 but is no longer part of the tracked plan — see §6's orphaned-tickets note.)
+Epic EP-5, "PRD, literature review & demo" (QUAN-24), sits outside this plan; see §6.
 
 ## 4. Gates
 
@@ -163,6 +155,33 @@ Two sprints on `QUAN board` (board id `2`), both `future` state as of 2026-11-26
 | KT-04 | QUAN-41 | kavintalwar | phase-2 | Depends on KT-02/KT-03 (same sprint, same-person sequencing) and soft-deps EW-04 (same sprint) |
 | LC-02 | QUAN-43 | leoli.cyl | phase-1 | Moved to Sprint 2 for balance — depends on LC-01 (Sprint 1), order holds |
 | LC-04 | QUAN-45 | leoli.cyl | phase-2, stretch | Depends on KT-02 (Sprint 1) — order holds |
+
+---
+
+### 4.6 Status on 2026-12-25
+
+Checked against merged pull requests. Everything in §5 that isn't listed here is merged.
+
+**Not merged yet**
+
+| Ticket | Jira key | Owner | Where it is |
+|---|---|---|---|
+| EW-03 | QUAN-27 | Ettore Woods | Branch `feat/quan-27-fairness-regression-test`, no PR |
+| EW-04 | QUAN-28 | Ettore Woods | Branch `feat/quan-28-case30-balance-test`, no PR. It contains EW-03 |
+| OI-03 | QUAN-31 | Osman Mohammed Idris | [PR #38](https://github.com/sharibmasum/QuantumGrid/pull/38) |
+| OI-04 | QUAN-32 | Osman Mohammed Idris | [PR #39](https://github.com/sharibmasum/QuantumGrid/pull/39) |
+| SM-05 | QUAN-50 | Sharib Masum | Needs someone to create an IBM Quantum account (§2.1) |
+
+**Bug-hunt tickets, created after this plan**
+
+| Jira key | Bug | Fixed by |
+|---|---|---|
+| QUAN-51 | Dashboard crashed on Start benchmark and Start depth sweep | [PR #36](https://github.com/sharibmasum/QuantumGrid/pull/36). Its owner should check it, then close it |
+| QUAN-52 | Budget and seed arguments weren't validated | [PR #37](https://github.com/sharibmasum/QuantumGrid/pull/37) |
+| QUAN-53 | One stray run could flip Gate P1-1 | [PR #40](https://github.com/sharibmasum/QuantumGrid/pull/40) |
+| QUAN-54 | `CLAUDE.md` and the PRD had an old test count | Marked Done without a change on `main`; fixed as part of QUAN-46 |
+| QUAN-55 | Recent results showed "None" as a depth | [PR #42](https://github.com/sharibmasum/QuantumGrid/pull/42) |
+| QUAN-56 | The live depth sweep stopped at p=3 | [PR #43](https://github.com/sharibmasum/QuantumGrid/pull/43) |
 
 ---
 
@@ -323,7 +342,7 @@ Every ticket's **Blocked by** says exactly what it waits on. Plain refs (e.g. `E
 
 Every dev has at least 2 tickets in each sprint — Sprint 1 totals 11 tickets, Sprint 2 totals 10. See §4.5 for the full table with Jira keys and why a few tickets' sprint placement differs from their `phase-*` label.
 
-**Orphaned tickets (exist in Jira, not part of this plan):** epic **EP-5 (QUAN-24)** and tasks **SM-01 (QUAN-46), SM-02 (QUAN-47), SM-03 (QUAN-48), SM-04 (QUAN-49), SM-05 (QUAN-50)** were created for Sharib Masum's PM/docs/demo work, then removed from both sprints at his request — his work on this project doesn't need ticket tracking. They're still assigned to him in Jira's backlog (unsprinted, status To Do) because this Atlassian connector has no delete-issue operation; deleting them for real needs the Jira UI (select QUAN-24 and QUAN-46–50 → Delete) or an explicit decision to instead transition them to Done with a comment. Don't resurrect them into a sprint without Sharib asking.
+**Sharib Masum's tickets:** epic **EP-5 (QUAN-24)** and tasks **SM-01 to SM-05 (QUAN-46 to QUAN-50)** cover PRD, backlog, docs, demo and hardware access. They are in no sprint. Jira shows them unassigned.
 
 **Critical path to Phase 2 start:** Sprint 1 covers almost all of Phase 1 plus KT-01/02 pulled forward from Phase 2 for staffing balance; the only cross-person link anywhere is LC-01 (Sprint 1) → DS-04 (Sprint 2), and it's already satisfied by sprint ordering. Gates P1-1 through P1-4 pass once each owner's Sprint 1 tickets relevant to them are Done; Sprint 2 closes out the remaining Phase 1 items (EW-03, OI-03/04, LC-02) alongside Phase 2 (EW-04, DS-04/05, KT-03/04, LC-04).
 
