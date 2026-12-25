@@ -41,7 +41,7 @@ def load_grid(name: str) -> dict:
 
     Returns:
         A dict with per-bus loads, per-line weights, and the balance
-        weight lambda (see docs/interfaces.md).
+        weight lambda (see docs/PRD.md section 9.1).
 
         Keys:
             name:         grid identifier
